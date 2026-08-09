@@ -34,7 +34,21 @@ if [ ! -f certs/cert.pem ] || [ ! -f certs/key.pem ]; then
     echo "Certificate written to certs/ (expires in 365 days)."
 fi
 
+# Loopback by default. This script turns DEBUG on, and a debug server reachable
+# from the network serves tracebacks — with source, settings and local variables
+# — to anyone who can route to the port. Binding to 0.0.0.0 put that on every
+# interface, which on a shared or public network is a real disclosure.
+#
+# Override when you genuinely need another device to reach it, e.g. testing on a
+# phone:  BIND=0.0.0.0:8000 ./run_https.sh
+#
+# Do that only on a network you trust, and note you will also need to add the
+# host to DJANGO_ALLOWED_HOSTS.
+BIND="${BIND:-127.0.0.1:8000}"
+
+echo "Serving on https://${BIND}/webapps2026/  (Ctrl-C to stop)"
+
 "$PYTHON" manage.py runserver_plus \
     --cert-file certs/cert.pem \
     --key-file  certs/key.pem \
-    0.0.0.0:8000
+    "$BIND"

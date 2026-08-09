@@ -27,6 +27,16 @@ class BaseAccountForm(forms.Form):
         username = self.cleaned_data['username']
         if User.objects.filter(username__iexact=username).exists():
             raise forms.ValidationError('Username already taken.')
+        # Sign-in accepts a username *or* an email address, so the two share
+        # one namespace. Registering the username 'victim@example.com' would
+        # otherwise make that address match two accounts, and the backend
+        # refuses to guess between them — locking the real owner out of
+        # email sign-in entirely. See register.backends.
+        if User.objects.filter(email__iexact=username).exists():
+            raise forms.ValidationError(
+                'That username is already in use as an email address on another '
+                'account. Please choose a different one.'
+            )
         return username
 
     def clean_email(self):
@@ -36,6 +46,13 @@ class BaseAccountForm(forms.Form):
         email = self.cleaned_data['email']
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError('An account with this email already exists.')
+        # The other half of the shared namespace described in clean_username:
+        # an email matching somebody's username is just as ambiguous.
+        if User.objects.filter(username__iexact=email).exists():
+            raise forms.ValidationError(
+                'That email address is already in use as a username on another '
+                'account. Please use a different address.'
+            )
         return email
 
     def clean(self):
@@ -90,8 +107,13 @@ class LoginForm(AuthenticationForm):
 
     error_messages = {
         **AuthenticationForm.error_messages,
+        # The previous wording said the username and email were case-sensitive
+        # "apart from the username itself", which told people the opposite of
+        # what the backend does — it matches both with __iexact, and
+        # SignInIdentifierTests asserts exactly that. Only the password is
+        # case-sensitive, so that is all this claims.
         'invalid_login': (
             'No account matches that username or email and password. '
-            'Note that both are case-sensitive apart from the username itself.'
+            'Your password is case-sensitive; your username and email are not.'
         ),
     }

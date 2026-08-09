@@ -106,6 +106,18 @@ Open **https://localhost:8000/webapps2026/** (or `http://` if you used `runserve
 
 Your browser will warn about the self-signed certificate. That is expected — click through it.
 
+### Reaching it from another device
+
+`run_https.sh` binds to `127.0.0.1`, so the server is only reachable from your own machine. It also turns `DEBUG` on, and a debug server hands out tracebacks with source, settings and local variables to anyone who can reach the port — not something to expose on a café or office network.
+
+To test on a phone or another machine on a network you trust:
+
+```bash
+BIND=0.0.0.0:8000 ./run_https.sh
+```
+
+You will also need to add that host to `DJANGO_ALLOWED_HOSTS` in your `.env`.
+
 ### HTTP instead of HTTPS
 
 `run_https.sh` is the recommended way to run this, since the app is designed around HTTPS. If you would rather skip the certificate warning, or you are on a shell without bash, set `DJANGO_USE_HTTPS=False` in your `.env` and use `python manage.py runserver`.
@@ -247,6 +259,8 @@ This is a demonstration project, not a production payment system. Things worth k
 - **Certificate verification** for the conversion service is disabled by default, because the development server presents a self-signed certificate. Set `DJANGO_CONVERSION_VERIFY_TLS=True` behind a real certificate.
 - **Exchange rates are hard-coded** in `conversionservice/rates.py`. Swap that module for a rate provider to make them live.
 - Debug mode, allowed hosts, and cookie security are all environment-driven and default to the safe setting.
+- **Usernames and email addresses share one namespace.** Sign-in accepts either, so a username identical to somebody else's email would make that address match two accounts. The backend refuses to guess between them, which means the collision locks the real owner out of email sign-in — so both sign-up forms and `create_admin` reject a value already in use as the other kind of identifier. If you add another account-creation path, it has to enforce the same rule.
+- **Sessions idle out after twelve hours** rather than Django's default fortnight, and the window slides on each request so an active session is not interrupted.
 
 ## Author
 
