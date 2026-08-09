@@ -311,10 +311,25 @@ $(document).ready(function () {
 
     updateBadge($badge.attr('data-count') || 0);
 
-    setInterval(function() {
-        $.get('/webapps2026/notifications/count/')
-         .done(function(d) { if (d && d.unread !== undefined) updateBadge(d.unread); });
-    }, 30000);
+    {% comment %}
+       Two things worth keeping.
+
+       The URL is resolved by the URLconf rather than written out by hand. The
+       literal path used to be spelled here with no matching route, so the poll
+       404'd every thirty seconds for every signed-in user and the badge never
+       updated. {% url %} makes that a template error instead of a silent one.
+
+       The poll only starts when there is a badge to update. The sidebar — and
+       so the badge — renders only for signed-in members, but this script runs
+       on the login and register pages too, where the request would just be
+       redirected straight back to login every thirty seconds.
+    {% endcomment %}
+    if ($badge.length) {
+        setInterval(function() {
+            $.get('{% url "notification_count" %}')
+             .done(function(d) { if (d && d.unread !== undefined) updateBadge(d.unread); });
+        }, 30000);
+    }
 
     if (window.location.pathname.indexOf('/notifications') !== -1) updateBadge(0);
 

@@ -14,7 +14,8 @@ urlpatterns = [
     path('admin/transactions/', views.admin_transactions_view, name='admin_transactions'),
     path('admin/users/', views.admin_users_view, name='admin_users'),
     
-    # Notification mark as read URLs (AJAX support)
+    # Notification read-state and badge polling (AJAX)
+    path('notifications/count/', views.notification_count, name='notification_count'),
     path('mark-notification-read/<int:pk>/', views.mark_notification_read, name='mark_notification_read'),
     path('mark-all-notifications-read/', views.mark_all_notifications_read, name='mark_all_notifications_read'),
 ]

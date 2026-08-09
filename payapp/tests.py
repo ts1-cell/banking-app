@@ -376,6 +376,55 @@ class NotificationReadStateTests(LocalRatesMixin, TestCase):
         self.assertEqual(response.json()['updated_count'], 0)
 
 
+class NotificationCountTests(LocalRatesMixin, TestCase):
+    """The endpoint base.html polls for the sidebar badge.
+
+    It was referenced only from the template's JavaScript, with no route and
+    no test, so every signed-in user generated a 404 every thirty seconds and
+    the badge silently never updated.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.bob = make_member('bob')
+        self.alice = make_member('alice')
+        self.client.force_login(self.bob)
+
+    def test_the_polled_url_exists_and_returns_the_unread_count(self):
+        Notification.objects.create(user=self.bob, message='One')
+        Notification.objects.create(user=self.bob, message='Two')
+
+        response = self.client.get(reverse('notification_count'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['unread'], 2)
+
+    def test_counts_only_the_current_user(self):
+        Notification.objects.create(user=self.alice, message='Not yours')
+
+        self.assertEqual(self.client.get(reverse('notification_count')).json()['unread'], 0)
+
+    def test_read_notifications_are_excluded(self):
+        Notification.objects.create(user=self.bob, message='Seen', is_read=True)
+
+        self.assertEqual(self.client.get(reverse('notification_count')).json()['unread'], 0)
+
+    def test_requires_login(self):
+        self.client.logout()
+        response = self.client.get(reverse('notification_count'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('login'), response['Location'])
+
+    def test_base_template_polls_the_real_route(self):
+        """The bug was a hand-written path that did not match any route.
+
+        Asserting the rendered page contains the URL the URLconf resolves to
+        is what makes a future rename fail here rather than in production.
+        """
+        body = self.client.get(reverse('dashboard')).content.decode()
+        self.assertIn(reverse('notification_count'), body)
+
+
 class AdminAccessTests(LocalRatesMixin, TestCase):
 
     ADMIN_VIEWS = ['admin_dashboard', 'admin_transactions', 'admin_users']

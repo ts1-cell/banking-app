@@ -6,7 +6,7 @@ from django.contrib.auth.models import User
 from django.db import DatabaseError, transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from conversionservice.client import convert
 from payapp.forms import RequestPaymentForm, SendPaymentForm
@@ -224,6 +224,21 @@ def notifications_view(request):
 
 
 # ── Notification read-state (AJAX) ───────────────────────────────────────────
+
+@login_required
+@require_GET
+def notification_count(request):
+    """Unread count for the sidebar badge, polled by base.html.
+
+    The badge is rendered server-side on first load; this keeps it current
+    while a page stays open. The route existed only in the template's
+    JavaScript for a while, so every signed-in user quietly generated a 404
+    every thirty seconds.
+    """
+    return JsonResponse({
+        'unread': Notification.objects.filter(user=request.user, is_read=False).count(),
+    })
+
 
 @login_required
 @require_POST

@@ -1,0 +1,19 @@
+# Line endings are decided here rather than by each machine's core.autocrlf.
+# CI runs run_https.sh on Ubuntu, and a script committed with CRLF fails there
+# with "bad interpreter: /bin/bash^M" — a confusing way to find out that a
+# contributor's git was configured differently.
+
+# Normalise text in the repository, check out native in the working tree.
+* text=auto
+
+# Always LF, on every platform: these are read by bash and by Linux runners.
+*.sh   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+
+# Never touched: binary content, and a diff would be meaningless anyway.
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.pem  binary
+*.db   binary
