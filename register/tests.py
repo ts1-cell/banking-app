@@ -426,3 +426,28 @@ class CreateAdminCommandTests(TestCase):
         self._run(username='holder@example.com', email='someone@example.com')
         with self.assertRaises(CommandError):
             self._run(username='second', email='HOLDER@example.com')
+
+    # --skip-if-exists exists for redeploys: the Render build script runs this
+    # command on every deploy, and a duplicate must not fail the build.
+
+    def test_skip_if_exists_tolerates_a_duplicate_username(self):
+        self._run()
+        self._run(skip_if_exists=True)  # must not raise
+        self.assertEqual(User.objects.filter(username='root').count(), 1)
+
+    def test_skip_if_exists_tolerates_a_duplicate_email(self):
+        self._run()
+        self._run(username='other', skip_if_exists=True)
+        self.assertFalse(User.objects.filter(username='other').exists())
+
+    def test_skip_if_exists_tolerates_a_cross_namespace_collision(self):
+        self._run()
+        self._run(username='ROOT@example.com', email='second@example.com',
+                  skip_if_exists=True)
+        self._run(username='holder@example.com', email='someone@example.com')
+        self._run(username='second', email='HOLDER@example.com', skip_if_exists=True)
+        self.assertFalse(User.objects.filter(username='second').exists())
+
+    def test_skip_if_exists_still_creates_a_missing_admin(self):
+        self._run(skip_if_exists=True)
+        self.assertTrue(UserProfile.objects.get(user__username='root').is_admin)

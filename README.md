@@ -224,6 +224,9 @@ Set these in `.env` (copy `.env.example` to get started) or as real environment 
 | `DJANGO_CONVERSION_TIMEOUT` | `3` | Conversion request timeout, in seconds. |
 | `DJANGO_INITIAL_BALANCE_GBP` | `500.00` | Starting balance for a new member, converted into their chosen currency. |
 | `DJANGO_ADMIN_PASSWORD` | — | Read by `manage.py create_admin` so the password never appears in shell history. |
+| `DATABASE_URL` | SQLite at `webapps.db` | Database connection string. Set to a `postgres://` URL to use PostgreSQL. |
+| `DJANGO_ADMIN_USERNAME` | — | With the two below, makes the deploy create the first admin account. See [Deployment](#deployment). |
+| `DJANGO_ADMIN_EMAIL` | — | Email for the admin account created at deploy time. |
 
 Generate a secret key with:
 
@@ -243,6 +246,26 @@ A few decisions that are easy to get wrong in an application that moves money.
 
 **Network calls never happen while holding a lock.** Currency conversion is resolved before the transaction opens. Calling out over HTTP with rows locked would hold them for the duration of a network round trip.
 
+## Deployment
+
+### Render
+
+This project is configured for one-click deployment to Render using a blueprint.
+
+1. Push this repository to GitHub (or GitLab, or Bitbucket).
+2. Sign in to [Render](https://render.com) and create a new **Blueprint** from your repository.
+3. Render reads `render.yaml` and provisions a web service plus a PostgreSQL database.
+4. Set these environment variables in the Render dashboard (under the web service):
+   - `DJANGO_ADMIN_USERNAME` — your admin login name
+   - `DJANGO_ADMIN_EMAIL` — your admin email
+   - `DJANGO_ADMIN_PASSWORD` — a strong password
+5. The build script runs migrations and creates the admin user automatically.
+6. Open the deployed URL. The admin account is ready to use.
+
+The free Postgres tier deletes the database after 90 days of inactivity. Upgrade to a paid plan for persistent storage.
+
+Static files are served by WhiteNoise. The conversion service calls the deployment URL (set automatically via `RENDER_EXTERNAL_URL`).
+
 **Configuration is production-safe by default.** `DEBUG` is off and `DJANGO_SECRET_KEY` is required unless it is explicitly enabled, so a misconfigured deployment fails at startup rather than quietly serving tracebacks. The development entrypoint opts into debug mode itself.
 
 **Themeable colours are named for their role, not their value.** `static/css/style.css` separates brand *primitives* (`--indigo-600`, which is the same purple in any theme) from *roles* (`--surface-raised`, `--text-secondary`), and only the roles are overridden for dark mode. A name like `--text-dark` cannot survive a theme flip — it reads as a contradiction the moment the text is light — so those older names are kept as aliases pointing at roles, and new rules use the roles directly.
@@ -255,7 +278,7 @@ The theme is applied by a small inline script in `<head>`, before the stylesheet
 
 This is a demonstration project, not a production payment system. Things worth knowing if you run or extend it:
 
-- **SQLite** is fine for a demo but serialises all writes. Balance updates use `select_for_update()`, which SQLite ignores; move to PostgreSQL for the locking to be real under concurrency.
+- **SQLite** is the local default and is fine for a demo, but it serialises all writes and ignores the `select_for_update()` that balance updates rely on, so the row locking is not real under concurrency. Set `DATABASE_URL` to a `postgres://` URL for the locking to mean something — the Render blueprint does this for you.
 - **Certificate verification** for the conversion service is disabled by default, because the development server presents a self-signed certificate. Set `DJANGO_CONVERSION_VERIFY_TLS=True` behind a real certificate.
 - **Exchange rates are hard-coded** in `conversionservice/rates.py`. Swap that module for a rate provider to make them live.
 - Debug mode, allowed hosts, and cookie security are all environment-driven and default to the safe setting.

@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+import dj_database_url
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -37,11 +38,11 @@ if not SECRET_KEY:
     SECRET_KEY = 'django-insecure-local-dev-only'
 
 # Comma-separated list, e.g. DJANGO_ALLOWED_HOSTS="example.com,www.example.com".
-ALLOWED_HOSTS = [
-    host.strip()
-    for host in os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,[::1]').split(',')
-    if host.strip()
-]
+# Render sets RENDER_EXTERNAL_HOSTNAME automatically, so add that if present.
+allowed_hosts_str = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,[::1]')
+ALLOWED_HOSTS = [host.strip() for host in allowed_hosts_str.split(',') if host.strip()]
+if render_host := os.environ.get('RENDER_EXTERNAL_HOSTNAME'):
+    ALLOWED_HOSTS.append(render_host)
 
 # django.contrib.admin is deliberately absent. This project ships its own
 # administration screens under /webapps2026/admin/, so enabling Django's would
@@ -62,6 +63,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -91,10 +93,11 @@ TEMPLATES = [
 WSGI_APPLICATION = 'webapps2026.wsgi.application'
 
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'webapps.db',
-    }
+    'default': dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'webapps.db'}",
+        conn_max_age=600,
+        conn_health_checks=True,
+    )
 }
 
 # Accepts a username or an email address. Subclasses ModelBackend, so it
@@ -117,6 +120,24 @@ STATIC_URL = '/webapps2026/static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
+# WhiteNoise serves static files in production, so there is no separate web
+# server to configure — see MIDDLEWARE above.
+#
+# The manifest backend additionally renames each file to include a hash of its
+# contents, which is what makes a far-future cache header safe. It is opt-in
+# because it requires a manifest built by `collectstatic`, and {% static %}
+# raises without one — that would fail the test suite and CI, neither of which
+# collects static files. The deploy sets this flag and build.sh does collect.
+STORAGES = {
+    'staticfiles': {
+        'BACKEND': (
+            'whitenoise.storage.CompressedManifestStaticFilesStorage'
+            if _env_flag('DJANGO_HASH_STATIC_FILES', False)
+            else 'whitenoise.storage.CompressedStaticFilesStorage'
+        ),
+    },
+}
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 CRISPY_ALLOWED_TEMPLATE_PACKS = 'bootstrap5'
@@ -130,6 +151,10 @@ LOGOUT_REDIRECT_URL = '/webapps2026/login/'
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
+
+# Render terminates TLS upstream, so Django sees plain HTTP requests. Tell Django
+# to trust the X-Forwarded-Proto header it sets.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # Set to False only if you are deliberately serving over plain HTTP, e.g. with
 # `manage.py runserver` instead of run_https.sh. Secure cookies are not sent
@@ -172,8 +197,12 @@ SSL_PRIVATE_KEY = BASE_DIR / 'certs' / 'key.pem'
 # The conversion service is part of this same project but is consumed over HTTP
 # to keep the service boundary explicit. Override the URL if you run the server
 # on a different host or port, or split the service out.
+#
+# On Render, use the external URL so the app can call itself. RENDER_EXTERNAL_URL
+# is set automatically and includes https://.
 CONVERSION_SERVICE_URL = os.environ.get(
-    'DJANGO_CONVERSION_SERVICE_URL', 'https://localhost:8000/webapps2026/conversion'
+    'DJANGO_CONVERSION_SERVICE_URL',
+    os.environ.get('RENDER_EXTERNAL_URL', 'https://localhost:8000') + '/webapps2026/conversion'
 )
 CONVERSION_SERVICE_TIMEOUT = float(os.environ.get('DJANGO_CONVERSION_TIMEOUT', '3'))
 
