@@ -1,9 +1,51 @@
 <!DOCTYPE html>
-<html lang="en">
+{% comment %}
+   data-theme is set here as well as by the script below so that a browser
+   with JavaScript disabled still gets a coherent theme rather than
+   unattributed :root defaults. The script overwrites it either way.
+
+   Comment tags rather than the hash form throughout this file: the hash
+   form is single-line only, so a multi-line one is not a comment at all
+   and renders into the page. A test asserts no page leaks either.
+{% endcomment %}
+<html lang="en" data-theme="light" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Banking System{% endblock %}</title>
+
+    {% comment %}
+       Theme, resolved before anything paints.
+
+       This is deliberately inline and deliberately first. Moved to an
+       external file it would be a separate request, and a dark-mode user
+       would get a white flash for however long that request takes; put
+       after the stylesheet it flashes for however long *that* takes. Both
+       are worst on a cold cache and a slow connection.
+
+       data-bs-theme is stamped alongside data-theme so Bootstrap 5.3
+       recolours its own components from the same switch.
+
+       No stored choice means follow the OS. Storing happens only when the
+       button is pressed, so a machine that switches to dark at sunset is
+       followed until the user overrides it.
+    {% endcomment %}
+    <script>
+    (function () {
+        try {
+            var stored = localStorage.getItem('theme');
+            var theme = (stored === 'dark' || stored === 'light')
+                ? stored
+                : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+            document.documentElement.setAttribute('data-theme', theme);
+            document.documentElement.setAttribute('data-bs-theme', theme);
+        } catch (e) {
+            /* Private browsing can make localStorage throw on access. The
+               html element already carries data-theme="light", so the page
+               stays coherent and there is nothing to repair. */
+        }
+    })();
+    </script>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
@@ -33,6 +75,18 @@
         </a>
 
         <div class="navbar-spacer"></div>
+
+        {% comment %}
+           Outside the is_authenticated check on purpose: login and register
+           extend this template, and a theme that could only be changed from
+           behind the login wall would be unreachable on the two pages a new
+           user sees first.
+        {% endcomment %}
+        <button class="theme-toggle" id="themeToggle" type="button"
+                aria-label="Switch theme" aria-pressed="false" title="Switch theme">
+            <i class="bi bi-moon-stars-fill ti-light" aria-hidden="true"></i>
+            <i class="bi bi-sun-fill ti-dark" aria-hidden="true"></i>
+        </button>
 
         {% if user.is_authenticated %}
         <div style="position:relative;" id="userChipWrap">
@@ -268,6 +322,57 @@ $(document).ready(function () {
     setTimeout(function() {
         $('.alert').fadeOut('slow', function() { $(this).alert('close'); });
     }, 5000);
+
+    /* ── Theme toggle ──────────────────────────────────────────────
+       The head script has already set the attribute; this only handles
+       changes. aria-pressed is synced here rather than rendered server
+       side because the server cannot know what is in localStorage. */
+    const $root = $(document.documentElement);
+    const $themeToggle = $('#themeToggle');
+
+    function syncToggle(theme) {
+        $themeToggle.attr('aria-pressed', theme === 'dark' ? 'true' : 'false');
+    }
+
+    syncToggle($root.attr('data-theme'));
+
+    $themeToggle.on('click', function () {
+        const next = $root.attr('data-theme') === 'dark' ? 'light' : 'dark';
+
+        $root.attr('data-theme', next).attr('data-bs-theme', next);
+        syncToggle(next);
+
+        /* Restart the icon animation. Re-adding the class alone does not
+           replay it — the reflow read in between is what does. */
+        const icon = $themeToggle.find('i').get(0);
+        if (icon) { icon.style.animation = 'none'; void icon.offsetWidth; icon.style.animation = ''; }
+
+        try {
+            localStorage.setItem('theme', next);
+        } catch (e) {
+            /* Private browsing. The theme still applies for this page view,
+               it just will not survive a reload. */
+        }
+    });
+
+    /* Follow the OS while no explicit choice is stored, so a machine that
+       flips at sunset flips the app with it in an open tab. */
+    if (window.matchMedia) {
+        const query = window.matchMedia('(prefers-color-scheme: dark)');
+        const onSchemeChange = function (e) {
+            var stored = null;
+            try { stored = localStorage.getItem('theme'); } catch (err) { /* see above */ }
+            if (stored === 'dark' || stored === 'light') return;
+
+            const next = e.matches ? 'dark' : 'light';
+            $root.attr('data-theme', next).attr('data-bs-theme', next);
+            syncToggle(next);
+        };
+
+        /* Safari did not support addEventListener here until 14. */
+        if (query.addEventListener) { query.addEventListener('change', onSchemeChange); }
+        else if (query.addListener) { query.addListener(onSchemeChange); }
+    }
 
 });
 </script>

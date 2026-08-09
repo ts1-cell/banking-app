@@ -19,6 +19,7 @@ Balances move under database row locks, money is `Decimal` end to end, and confi
 - Currency conversion through an internal REST endpoint, with a logged fallback
 - Notifications for every payment event
 - Admin dashboard covering all users, balances and transactions
+- Light and dark themes, following the operating system until you pick one
 
 ## Screens
 
@@ -141,7 +142,7 @@ Django superusers created with `createsuperuser` are also granted the in-app adm
 python manage.py test
 ```
 
-65 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership, output escaping, CSRF-protected sign-out, and admin access control. They never touch the network — the conversion client is stubbed onto its local fallback.
+88 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership, output escaping, CSRF-protected sign-out, admin access control, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
 
 ### Continuous integration
 
@@ -231,6 +232,12 @@ A few decisions that are easy to get wrong in an application that moves money.
 **Network calls never happen while holding a lock.** Currency conversion is resolved before the transaction opens. Calling out over HTTP with rows locked would hold them for the duration of a network round trip.
 
 **Configuration is production-safe by default.** `DEBUG` is off and `DJANGO_SECRET_KEY` is required unless it is explicitly enabled, so a misconfigured deployment fails at startup rather than quietly serving tracebacks. The development entrypoint opts into debug mode itself.
+
+**Themeable colours are named for their role, not their value.** `static/css/style.css` separates brand *primitives* (`--indigo-600`, which is the same purple in any theme) from *roles* (`--surface-raised`, `--text-secondary`), and only the roles are overridden for dark mode. A name like `--text-dark` cannot survive a theme flip — it reads as a contradiction the moment the text is light — so those older names are kept as aliases pointing at roles, and new rules use the roles directly.
+
+The theme is applied by a small inline script in `<head>`, before the stylesheet loads. Anything later — an external file, or a script after the `<link>` — means a dark-mode user watches a white page for the length of that request. With no stored preference the operating system decides, and an open tab follows the OS if it changes; pressing the toggle stores an explicit choice that wins from then on.
+
+`test_theme.py` asserts that the light and dark role sets match in both directions, and that every dark text/surface pairing the templates produce clears WCAG AA. Both failures are otherwise invisible during development: a role missing its dark value just inherits the light one, and a foreground that is too dim looks acceptable at full screen brightness.
 
 ## Security Notes
 
