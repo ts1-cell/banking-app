@@ -9,7 +9,7 @@
     min-height: calc(100vh - 64px);
     display: flex;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    background: var(--grad-page-bg);
 }
 
 /* LEFT: brand panel */
@@ -108,7 +108,7 @@
 
 .bs-reg-box {
     width: 100%; max-width: 540px;
-    background: #fff;
+    background: var(--surface-raised);
     border-radius: 20px;
     padding: 2.5rem 2.25rem;
     box-shadow: 0 20px 60px rgba(102,126,234,.18), 0 4px 16px rgba(0,0,0,.06);
@@ -121,24 +121,24 @@
 
 .bs-reg-greeting {
     font-size: .72rem; font-weight: 700;
-    color: #667eea; letter-spacing: 2px;
+    color: var(--brand-accent); letter-spacing: 2px;
     text-transform: uppercase; margin-bottom: .5rem;
 }
 .bs-reg-title {
     font-size: 1.75rem; font-weight: 800;
-    color: #1e293b; letter-spacing: -.4px;
+    color: var(--text-primary); letter-spacing: -.4px;
     line-height: 1.2; margin-bottom: .4rem;
 }
-.bs-reg-sub-txt { color: #64748b; font-size: .875rem; margin-bottom: .5rem; }
+.bs-reg-sub-txt { color: var(--text-secondary); font-size: .875rem; margin-bottom: .5rem; }
 
 /* Error */
 
 /* Section label */
 .bs-section {
     font-size: .68rem; font-weight: 800;
-    color: #667eea; letter-spacing: 2px;
+    color: var(--brand-accent); letter-spacing: 2px;
     text-transform: uppercase;
-    border-bottom: 1.5px solid #eef2ff;
+    border-bottom: 1.5px solid var(--border-subtle);
     padding-bottom: .5rem;
     margin: 1.5rem 0 1rem;
 }
@@ -152,31 +152,31 @@
 .bs-field label {
     display: block;
     font-size: .71rem; font-weight: 700;
-    color: #374151; letter-spacing: .7px;
+    color: var(--text-body); letter-spacing: .7px;
     text-transform: uppercase; margin-bottom: .45rem;
 }
 .bs-fw { position: relative; }
 .bs-field input,
 .bs-field select {
     width: 100%;
-    background: #eef0f5;
-    border: 1.5px solid #e2e8f0;
+    background: var(--surface-sunken);
+    border: 1.5px solid var(--border-subtle);
     border-radius: 10px;
     padding: .8rem 1.1rem;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: .92rem; color: #1e293b;
+    font-size: .92rem; color: var(--text-primary);
     transition: border-color .2s, box-shadow .2s, background .2s;
     outline: none;
     -webkit-appearance: none; appearance: none;
 }
 .bs-field input:focus,
 .bs-field select:focus {
-    background: #fff;
-    border-color: #667eea;
+    background: var(--surface-raised);
+    border-color: var(--border-focus);
     box-shadow: 0 0 0 3px rgba(102,126,234,.15);
 }
 .bs-field-err {
-    color: #dc2626; font-size: .77rem;
+    color: var(--amount-negative); font-size: .77rem;
     margin-top: .3rem; list-style: none; padding: 0;
 }
 
@@ -186,7 +186,7 @@
     content: '\F282'; font-family: 'Bootstrap-icons';
     position: absolute; right: 1rem; top: 50%;
     transform: translateY(-50%);
-    color: #667eea; pointer-events: none; font-size: .85rem;
+    color: var(--brand-accent); pointer-events: none; font-size: .85rem;
 }
 
 /* Eye toggle */
@@ -214,17 +214,17 @@
 .bs-btn-reg:disabled { opacity: .7; cursor: not-allowed; transform: none !important; }
 
 /* Divider & login link */
-.bs-login-lnk { text-align: center; color: #64748b; font-size: .875rem; }
+.bs-login-lnk { text-align: center; color: var(--text-secondary); font-size: .875rem; }
 .bs-login-lnk a {
-    color: #667eea; font-weight: 700; text-decoration: none; transition: color .2s;
+    color: var(--brand-accent); font-weight: 700; text-decoration: none; transition: color .2s;
 }
-.bs-login-lnk a:hover { color: #4f46e5; text-decoration: underline; }
+.bs-login-lnk a:hover { color: var(--brand-accent-hover); text-decoration: underline; }
 
 .bs-secure {
     display: flex; align-items: center; justify-content: center;
     gap: .45rem; margin-top: 1.4rem; padding-top: 1.2rem;
-    border-top: 1px solid #f1f5f9;
-    color: #94a3b8; font-size: .72rem;
+    border-top: 1px solid var(--border-subtle);
+    color: var(--text-tertiary); font-size: .72rem;
 }
 
 /* Responsive */

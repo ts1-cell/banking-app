@@ -142,6 +142,16 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SAMESITE = 'Lax'
 
+# Django's default is two weeks, which is a long time for a signed-in session
+# that can move money — on a shared or lost machine it is two weeks of access.
+# Twelve hours covers a working day without a re-login mid-task.
+#
+# SESSION_SAVE_EVERY_REQUEST makes this idle timeout rather than an absolute
+# one: the cookie's expiry is pushed forward on each request, so an active
+# session is not cut off at the twelve-hour mark.
+SESSION_COOKIE_AGE = 12 * 60 * 60
+SESSION_SAVE_EVERY_REQUEST = True
+
 # runserver_plus terminates TLS itself, so redirecting would loop in development.
 SECURE_SSL_REDIRECT = USE_HTTPS and not DEBUG
 

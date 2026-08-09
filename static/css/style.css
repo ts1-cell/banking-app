@@ -1,13 +1,38 @@
 
+/* ─────────────────────────────────────────────────────────────
+   0. DESIGN TOKENS
+
+   Three layers, and the distinction is what makes theming work:
+
+     1. PRIMITIVES  — brand colours. Identical in every theme. A purple
+                      button is purple whether the page is light or dark.
+     2. ROLES       — what a colour is *for* (a page surface, body text, a
+                      subtle border). These are the ONLY tokens that
+                      [data-theme="dark"] at the foot of this file
+                      overrides. Add a role here, add its dark counterpart
+                      there — a test asserts the two sets match.
+     3. ALIASES     — the original variable names, kept pointing at roles
+                      so existing rules keep working. Deprecated; new rules
+                      should use the role names.
+───────────────────────────────────────────────────────────── */
 :root {
-    /* Brand / primary */
+    color-scheme: light;
+
+    /* ── 1. PRIMITIVES — theme-invariant brand ───────────────────── */
     --indigo-50:  #eef2ff;
     --indigo-100: #e0e7ff;
     --indigo-500: #6366f1;
     --indigo-600: #4f46e5;
     --indigo-700: #4338ca;
 
-    /* Accent gradients */
+    --color-success: #10b981;
+    --color-danger:  #ef4444;
+    --color-warning: #f59e0b;
+    --color-info:    #3b82f6;
+    --color-purple:  #7c3aed;
+
+    /* Brand gradients sit on brand surfaces and never flip. The one
+       exception is --grad-page-bg, which is a *surface* and lives below. */
     --grad-primary:   linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     --grad-indigo:    linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
     --grad-success:   linear-gradient(135deg, #10b981 0%, #059669 100%);
@@ -15,54 +40,88 @@
     --grad-warning:   linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
     --grad-amber:     linear-gradient(135deg, #f6d365 0%, #fda085 100%);
     --grad-teal:      linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%);
-    --grad-page-bg:   linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
 
-    /* Semantic colors */
-    --color-success: #10b981;
-    --color-danger:  #ef4444;
-    --color-warning: #f59e0b;
-    --color-info:    #3b82f6;
-    --color-purple:  #7c3aed;
+    /* ── 2. ROLES — overridden by [data-theme="dark"] ────────────── */
 
-    /* Text */
-    --text-dark:    #1e293b;
-    --text-body:    #1f2937;
-    --text-muted:   #64748b;
-    --text-light:   #6b7280;
-    --text-xlight:  #9ca3af;
+    /* Surfaces, from furthest back to nearest the viewer. */
+    --surface-page:    #f1f5f9;
+    --surface-raised:  #ffffff;
+    --surface-overlay: #ffffff;
+    --surface-sunken:  #eef0f5;
+    --surface-hover:   #fafbff;
+    --grad-page-bg:    linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
 
-    /* Backgrounds */
-    --main-bg:      #f1f5f9;
-    --sidebar-bg:   #ffffff;
-    --card-bg:      #ffffff;
-    --input-bg:     #eef0f5;
+    /* Text, strongest to weakest. --text-on-brand is white in both themes
+       because it sits on the purple brand fill, not on a page surface. */
+    --text-primary:   #1e293b;
+    --text-body:      #1f2937;
+    --text-secondary: #64748b;
+    --text-tertiary:  #9ca3af;
+    --text-on-brand:  #ffffff;
 
-    /* Borders */
-    --border-light: #e2e8f0;
-    --border-focus: #667eea;
+    --border-subtle: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --border-focus:  #667eea;
 
-    /* Layout */
+    /* Indigo as *text* is only 3.3:1 on a dark card, so this flips even
+       though the brand itself does not. */
+    --brand-accent:       #4f46e5;
+    --brand-accent-hover: #4338ca;
+
+    /* Status tints: a wash, a readable foreground, and a border. */
+    --tint-success-bg: #d1fae5;  --tint-success-fg: #065f46;  --tint-success-border: #a7f3d0;
+    --tint-danger-bg:  #fee2e2;  --tint-danger-fg:  #991b1b;  --tint-danger-border:  #fecaca;
+    --tint-warning-bg: #fef3c7;  --tint-warning-fg: #92400e;  --tint-warning-border: #fde68a;
+    --tint-info-bg:    #dbeafe;  --tint-info-fg:    #1e40af;  --tint-info-border:    #bfdbfe;
+    --tint-purple-bg:  #ede9fe;  --tint-purple-fg:  #5b21b6;  --tint-purple-border:  #ddd6fe;
+
+    --amount-positive: #059669;
+    --amount-negative: #dc2626;
+
+    /* Washes: the near-white tints that several gradients fade *from*. A
+       gradient cannot be re-pointed by overriding one colour, so the stops
+       are tokens too. --wash-warm carries the amber cast unread
+       notifications use to stand out from read ones. */
+    --wash-brand:   #f8f9ff;
+    --wash-warm:    #fefce8;
+    --wash-warm-hi: #fffbeb;
+    --wash-neutral: #fafbff;
+
+    --shadow-sm:  0 2px 8px rgba(0,0,0,.06);
+    --shadow-md:  0 8px 24px -6px rgba(0,0,0,.1);
+    --shadow-lg:  0 20px 40px -10px rgba(0,0,0,.15);
+    --shadow-xl:  0 25px 50px -12px rgba(0,0,0,.25);
+
+    /* Dark surfaces cannot show a shadow, so they carry a hairline
+       instead. Transparent in light, where the shadow does the work. */
+    --elevation-hairline: transparent;
+
+    /* ── 3. ALIASES — deprecated, kept so existing rules still work ─
+       --text-dark in particular names a colour rather than a role, and
+       reads as nonsense once the theme flips. Prefer the role names. */
+    --text-dark:    var(--text-primary);
+    --text-muted:   var(--text-secondary);
+    --text-light:   var(--text-secondary);
+    --text-xlight:  var(--text-tertiary);
+    --main-bg:      var(--surface-page);
+    --sidebar-bg:   var(--surface-raised);
+    --card-bg:      var(--surface-raised);
+    --input-bg:     var(--surface-sunken);
+    --border-light: var(--border-subtle);
+
+    /* ── Non-colour tokens ───────────────────────────────────────── */
     --sidebar-width:  270px;
     --navbar-height:  64px;
 
-    /* Radius */
     --radius-sm:  8px;
     --radius-md:  12px;
     --radius-lg:  16px;
     --radius-xl:  20px;
     --radius-2xl: 32px;
 
-    /* Shadows */
-    --shadow-sm:  0 2px 8px rgba(0,0,0,.06);
-    --shadow-md:  0 8px 24px -6px rgba(0,0,0,.1);
-    --shadow-lg:  0 20px 40px -10px rgba(0,0,0,.15);
-    --shadow-xl:  0 25px 50px -12px rgba(0,0,0,.25);
-
-    /* Typography */
     --font-main:  'Plus Jakarta Sans', sans-serif;
     --font-alt:   'Inter', sans-serif;
 
-    /* Transitions */
     --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     --transition-fast: all 0.2s ease;
 }
@@ -80,7 +139,7 @@ body {
 }
 
 ::-webkit-scrollbar            { width: 5px; height: 5px; }
-::-webkit-scrollbar-track      { background: #e2e8f0; border-radius: 10px; }
+::-webkit-scrollbar-track      { background: var(--border-subtle); border-radius: 10px; }
 ::-webkit-scrollbar-thumb      { background: var(--indigo-500); border-radius: 10px; }
 
 /* ─────────────────────────────────────────────────────────────
@@ -128,6 +187,62 @@ body {
 }
 
 .navbar-spacer { flex: 1; }
+
+/* ── Theme toggle ────────────────────────────────────────────────────
+   Sits on the brand gradient, so it is styled from translucent white
+   like .mobile-toggle rather than from surface tokens — it looks the
+   same in both themes, because what is behind it does not change. */
+.theme-toggle {
+    width: 38px; height: 38px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255,255,255,.15);
+    border: 1px solid rgba(255,255,255,.25);
+    border-radius: var(--radius-md);
+    color: #fff;
+    font-size: 1.05rem;
+    cursor: pointer;
+    line-height: 1;
+    transition: var(--transition-fast);
+}
+
+.theme-toggle:hover {
+    background: rgba(255,255,255,.3);
+    box-shadow: 0 0 0 3px rgba(255,255,255,.15);
+}
+
+.theme-toggle:active { transform: scale(.94); }
+
+.theme-toggle:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+/* One icon per theme, so the button shows the mode it switches *to*.
+   Both ship in the markup and CSS picks; doing it in script instead
+   means the wrong glyph is painted until the script runs. */
+.theme-toggle .ti-dark  { display: none; }
+.theme-toggle .ti-light { display: inline-flex; }
+
+[data-theme="dark"] .theme-toggle .ti-dark  { display: inline-flex; }
+[data-theme="dark"] .theme-toggle .ti-light { display: none; }
+
+/* The icon rotates on theme change; the button itself must not, or the
+   focus ring spins with it. */
+@keyframes themeIconSpin {
+    from { transform: rotate(-90deg) scale(.6); opacity: 0; }
+    to   { transform: rotate(0) scale(1);       opacity: 1; }
+}
+
+.theme-toggle i { animation: themeIconSpin .35s cubic-bezier(.34,1.56,.64,1) both; }
+
+/* Honours a reduced-motion preference: the spin is decoration, and the
+   icon swap alone still communicates the change. */
+@media (prefers-reduced-motion: reduce) {
+    .theme-toggle i { animation: none; }
+}
 
 /* ─────────────────────────────────────────────────────────────
    4. MOBILE TOGGLE
@@ -209,7 +324,7 @@ body {
     top: calc(100% + 10px);
     right: 0;
     width: 300px;
-    background: white;
+    background: var(--surface-overlay);
     border-radius: var(--radius-xl);
     box-shadow: 0 20px 60px rgba(0,0,0,.18), 0 4px 16px rgba(79,70,229,.1);
     border: 1px solid var(--border-light);
@@ -603,7 +718,7 @@ body {
 ───────────────────────────────────────────────────────────── */
 .dashboard-card {
     background: var(--card-bg);
-    border: 1px solid rgba(0,0,0,.05);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xl);
     transition: var(--transition);
     overflow: hidden;
@@ -670,10 +785,10 @@ body {
 /* ─────────────────────────────────────────────────────────────
    13. TABLE (Dashboard + Admin)
 ───────────────────────────────────────────────────────────── */
-.table-card { border-radius: var(--radius-xl); box-shadow: 0 4px 6px -1px rgba(0,0,0,.1); }
+.table-card { border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
 
 .table thead th {
-    background-color: #fafafa;
+    background-color: var(--surface-hover);
     text-transform: uppercase;
     font-size: .75rem;
     color: var(--text-muted);
@@ -684,8 +799,8 @@ body {
 .table tbody td  { padding: 1rem; vertical-align: middle; border-bottom: 1px solid var(--main-bg); }
 
 .status-pill      { padding: 4px 12px; border-radius: 20px; font-size: .75rem; font-weight: 600; }
-.status-success   { background-color: #dcfce7; color: #166534; }
-.badge-notif      { top: 10px; right: 10px; padding: 5px 8px; border: 2px solid white; }
+.status-success   { background-color: var(--tint-success-bg); color: var(--tint-success-fg); }
+.badge-notif      { top: 10px; right: 10px; padding: 5px 8px; border: 2px solid var(--surface-raised); }
 
 /* ─────────────────────────────────────────────────────────────
    14. TRANSACTION PAGE
@@ -731,22 +846,22 @@ body {
 }
 
 /* Modern table */
-.modern-table { border-radius: var(--radius-lg); overflow: hidden; background: white; }
-.modern-table thead { background: linear-gradient(135deg, #f8f9ff 0%, #f0f2ff 100%); }
-.modern-table thead th { border: none; font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .5px; color: #4a5568; padding: 15px 12px; }
+.modern-table { border-radius: var(--radius-lg); overflow: hidden; background: var(--surface-raised); }
+.modern-table thead { background: var(--wash-brand); }
+.modern-table thead th { border: none; font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .5px; color: var(--text-secondary); padding: 15px 12px; }
 .modern-table tbody tr { transition: var(--transition-fast); border-bottom: 1px solid rgba(0,0,0,.05); }
-.modern-table tbody tr:hover { background: linear-gradient(90deg, #fafbff, #fff); transform: scale(1.01); }
-.modern-table tbody td { padding: 14px 12px; vertical-align: middle; color: #2d3748; font-weight: 500; }
+.modern-table tbody tr:hover { background: var(--surface-hover); transform: scale(1.01); }
+.modern-table tbody td { padding: 14px 12px; vertical-align: middle; color: var(--text-body); font-weight: 500; }
 
 /* Badges */
 .badge-modern  { padding: 6px 12px; border-radius: 30px; font-weight: 600; font-size: .7rem; letter-spacing: .3px; transition: var(--transition-fast); }
-.badge-pending  { background: linear-gradient(135deg,#fef3c7,#fde68a); color: #92400e; border: 1px solid #fbbf24; }
-.badge-accepted { background: linear-gradient(135deg,#d1fae5,#a7f3d0); color: #065f46; border: 1px solid #34d399; }
-.badge-rejected { background: linear-gradient(135deg,#fee2e2,#fecaca); color: #991b1b; border: 1px solid #f87171; }
+.badge-pending  { background: var(--tint-warning-bg); color: var(--tint-warning-fg); border: 1px solid var(--tint-warning-border); }
+.badge-accepted { background: var(--tint-success-bg); color: var(--tint-success-fg); border: 1px solid var(--tint-success-border); }
+.badge-rejected { background: var(--tint-danger-bg); color: var(--tint-danger-fg); border: 1px solid var(--tint-danger-border); }
 
 /* Amount colors */
-.amount-positive { font-weight: 700; color: #059669; }
-.amount-negative { font-weight: 700; color: #dc2626; }
+.amount-positive { font-weight: 700; color: var(--amount-positive); }
+.amount-negative { font-weight: 700; color: var(--amount-negative); }
 
 /* Action buttons */
 .btn-action  { border-radius: 30px; padding: 6px 16px; font-size: .75rem; font-weight: 600; transition: var(--transition-fast); border: none; margin: 0 3px; }
@@ -781,7 +896,7 @@ body {
 }
 
 .toast-item {
-    background: #fff;
+    background: var(--surface-raised);
     border-radius: 40px;
     padding: 10px 20px;
     font-size: .85rem;
@@ -886,7 +1001,7 @@ body {
     border-radius: var(--radius-xl);
     overflow: hidden;
     box-shadow: var(--shadow-md);
-    background: #fff;
+    background: var(--surface-raised);
 }
 
 .notif-item {
@@ -894,7 +1009,7 @@ body {
     align-items: flex-start;
     gap: 12px;
     padding: 14px 18px;
-    border-bottom: 1px solid #f3f4f6;
+    border-bottom: 1px solid var(--border-subtle);
     transition: background .2s, transform .2s, border-left-color .2s;
     position: relative;
     border-left: 3px solid transparent;
@@ -903,17 +1018,17 @@ body {
 .notif-item:last-child { border-bottom: none; }
 
 .notif-unread {
-    background: linear-gradient(90deg, #fefce8 0%, #fff 60%);
-    border-left-color: #fbbf24;
+    background: linear-gradient(90deg, var(--wash-warm) 0%, var(--surface-raised) 60%);
+    border-left-color: var(--color-warning);
 }
 
-.notif-read { background: #fff; opacity: .82; border-left-color: transparent; }
+.notif-read { background: var(--surface-raised); opacity: .82; border-left-color: transparent; }
 
 .notif-item:hover {
-    background: #fffbeb !important;
+    background: var(--wash-warm-hi) !important;
     transform: translateX(4px);
     opacity: 1 !important;
-    border-left-color: #fbbf24 !important;
+    border-left-color: var(--color-warning) !important;
 }
 
 /* Notification icon */
@@ -930,19 +1045,19 @@ body {
 
 .notif-item:hover .notif-icon { transform: scale(1.07) rotate(4deg); }
 
-.icon-payment { background: #ede9fe; color: var(--color-purple); }
-.icon-success { background: #d1fae5; color: #059669; }
-.icon-danger  { background: #fee2e2; color: #dc2626; }
-.icon-warning { background: #fef3c7; color: #d97706; }
-.icon-bell    { background: #fef9c3; color: #ca8a04; }
+.icon-payment { background: var(--tint-purple-bg); color: var(--color-purple); }
+.icon-success { background: var(--tint-success-bg); color: var(--tint-success-fg); }
+.icon-danger  { background: var(--tint-danger-bg); color: var(--tint-danger-fg); }
+.icon-warning { background: var(--tint-warning-bg); color: var(--tint-warning-fg); }
+.icon-bell    { background: var(--tint-warning-bg); color: var(--tint-warning-fg); }
 
 .notif-msg { font-size: .9rem; font-weight: 500; color: var(--text-body); line-height: 1.45; margin-bottom: 6px; }
-.notif-msg strong { color: #d97706; font-weight: 700; }
+.notif-msg strong { color: var(--tint-warning-fg); font-weight: 700; }
 
 .notif-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .time-pill {
-    background: #f3f4f6;
+    background: var(--surface-sunken);
     color: var(--text-light);
     border-radius: 20px;
     padding: 3px 10px;
@@ -953,7 +1068,7 @@ body {
     gap: 4px;
 }
 
-.notif-item:hover .time-pill { background: #e5e7eb; color: #4b5563; }
+.notif-item:hover .time-pill { background: var(--border-subtle); color: var(--text-secondary); }
 
 .new-pill {
     background: var(--grad-danger);
@@ -984,7 +1099,7 @@ body {
 }
 
 .notif-item:hover .mark-read-btn { opacity: 1; }
-.mark-read-btn:hover { background: #f3f4f6; color: var(--color-warning); }
+.mark-read-btn:hover { background: var(--surface-sunken); color: var(--color-warning); }
 
 /* ─────────────────────────────────────────────────────────────
    16. SEND / REQUEST MONEY PAGES (shared)
@@ -999,7 +1114,7 @@ body {
 
 /* Wide card shared by send + request */
 .wide-send-card, .wide-request-card {
-    background: #fff;
+    background: var(--surface-raised);
     width: 100%;
     max-width: 950px;
     border-radius: var(--radius-2xl);
@@ -1030,7 +1145,7 @@ body {
     box-shadow: 0 4px 12px rgba(239,68,68,.3);
     transition: all .3s cubic-bezier(.68,-.55,.265,1.55);
     z-index: 100;
-    border: 2px solid white;
+    border: 2px solid var(--surface-raised);
 }
 
 .btn-exit:hover {
@@ -1070,8 +1185,8 @@ body {
 /* Icon circle (send/request) */
 .icon-circle-lg {
     width: 85px; height: 85px;
-    background: linear-gradient(135deg, #fff 0%, #f8f9ff 100%);
-    color: #667eea;
+    background: linear-gradient(135deg, var(--surface-raised) 0%, var(--wash-brand) 100%);
+    color: var(--brand-accent);
     border-radius: 28px;
     display: flex;
     align-items: center;
@@ -1112,13 +1227,13 @@ body {
     gap: 10px;
     margin-bottom: 15px;
     font-size: .85rem;
-    color: #4b5563;
+    color: var(--text-secondary);
 }
 
 .feature-item i { color: var(--color-success); font-size: 1rem; }
 
 /* Right panel */
-.card-right { padding: 45px 40px; width: 62%; background: white; }
+.card-right { padding: 45px 40px; width: 62%; background: var(--surface-raised); }
 
 .card-right h5 {
     font-size: 1.6rem;
@@ -1135,18 +1250,18 @@ body {
     font-size: .85rem;
     margin-bottom: 25px;
     padding-bottom: 15px;
-    border-bottom: 2px solid #f0f0f0;
+    border-bottom: 2px solid var(--border-subtle);
 }
 
 /* Error message */
 .error-msg {
-    background: linear-gradient(135deg, #fef2f2, #fee2e2);
-    color: #dc2626;
+    background: var(--tint-danger-bg);
+    color: var(--tint-danger-fg);
     padding: 12px 16px;
     border-radius: 14px;
     font-size: .85rem;
     margin-bottom: 20px;
-    border-left: 4px solid #dc2626;
+    border-left: 4px solid var(--color-danger);
     display: flex;
     align-items: center;
     gap: 10px;
@@ -1198,7 +1313,7 @@ body {
 
 /* Amount / Request preview box */
 .amount-preview, .request-preview {
-    background: linear-gradient(135deg, #f8f9ff, #fff);
+    background: linear-gradient(135deg, var(--wash-brand), var(--surface-raised));
     border-radius: 14px;
     padding: 15px;
     margin-top: 20px;
@@ -1230,16 +1345,16 @@ body {
     color: var(--text-body) !important;
 }
 
-.form-control::placeholder { color: #b0b8c9 !important; font-weight: 400 !important; }
+.form-control::placeholder { color: var(--text-tertiary) !important; font-weight: 400 !important; }
 
 .form-control:focus {
-    background: #fff !important;
+    background: var(--surface-raised) !important;
     border-color: var(--border-focus) !important;
     box-shadow: 0 0 0 3px rgba(102,126,234,.1) !important;
     outline: none !important;
 }
 
-label { font-weight: 600; font-size: .85rem; color: #374151; margin-bottom: 6px; }
+label { font-weight: 600; font-size: .85rem; color: var(--text-body); margin-bottom: 6px; }
 
 select.form-control {
     appearance: none;
@@ -1250,13 +1365,13 @@ select.form-control {
     background-color: var(--input-bg) !important;
 }
 
-.input-group-text { border-radius: var(--radius-md); background: #f8f9fa; border: 1.5px solid var(--border-light); }
+.input-group-text { border-radius: var(--radius-md); background: var(--surface-sunken); border: 1.5px solid var(--border-light); }
 
 input[type=number]::-webkit-inner-spin-button,
 input[type=number]::-webkit-outer-spin-button { opacity: .5; }
 
-.help-block { font-size: .7rem; color: #6c757d; margin-top: .25rem; }
-.text-danger { font-size: .75rem; color: #dc2626 !important; }
+.help-block { font-size: .7rem; color: var(--text-secondary); margin-top: .25rem; }
+.text-danger { font-size: .75rem; color: var(--amount-negative) !important; }
 
 /* ─────────────────────────────────────────────────────────────
    18. REGISTER PAGE
@@ -1270,7 +1385,7 @@ input[type=number]::-webkit-outer-spin-button { opacity: .5; }
 }
 
 .register-card {
-    background: #fff;
+    background: var(--surface-raised);
     border-radius: var(--radius-2xl);
     overflow: visible;
     border: 1.5px solid rgba(102,126,234,.22);
@@ -1316,7 +1431,7 @@ input[type=number]::-webkit-outer-spin-button { opacity: .5; }
 
 .icon-circle-sm {
     width: 52px; height: 52px;
-    background: white;
+    background: var(--surface-raised);
     border-radius: 18px;
     display: inline-flex;
     align-items: center;
@@ -1327,7 +1442,7 @@ input[type=number]::-webkit-outer-spin-button { opacity: .5; }
     animation: floatAnim 3s ease-in-out infinite;
 }
 
-.icon-circle-sm i { font-size: 1.5rem; color: #667eea; }
+.icon-circle-sm i { font-size: 1.5rem; color: var(--brand-accent); }
 
 .card-header-custom h4 {
     color: white; font-weight: 800; margin-bottom: 4px; font-size: 1.4rem; letter-spacing: -.5px; position: relative; z-index: 1;
@@ -1339,7 +1454,7 @@ input[type=number]::-webkit-outer-spin-button { opacity: .5; }
 
 .card-body-custom {
     padding: 24px 36px 28px;
-    background: #fff;
+    background: var(--surface-raised);
     border-radius: 0 0 var(--radius-2xl) var(--radius-2xl);
 }
 
@@ -1373,18 +1488,18 @@ input[type=number]::-webkit-outer-spin-button { opacity: .5; }
 
 .divider { display: flex; align-items: center; margin: 16px 0 14px; }
 .divider::before, .divider::after { content: ''; flex: 1; border-bottom: 1px solid var(--border-light); }
-.divider span { padding: 0 12px; color: #94a3b8; font-size: .72rem; font-weight: 500; }
+.divider span { padding: 0 12px; color: var(--text-tertiary); font-size: .72rem; font-weight: 500; }
 
 .login-link { text-align: center; }
 .login-link p { margin-bottom: 0; color: var(--text-muted); font-size: .83rem; }
-.login-link a { color: #667eea; text-decoration: none; font-weight: 700; margin-left: 4px; transition: var(--transition-fast); }
-.login-link a:hover { color: #764ba2; text-decoration: underline; }
+.login-link a { color: var(--brand-accent); text-decoration: none; font-weight: 700; margin-left: 4px; transition: var(--transition-fast); }
+.login-link a:hover { color: var(--brand-accent-hover); text-decoration: underline; }
 
 .error-alert {
-    background: linear-gradient(135deg, #fef2f2, #fee2e2);
-    color: #dc2626; padding: 10px 14px;
+    background: var(--tint-danger-bg);
+    color: var(--tint-danger-fg); padding: 10px 14px;
     border-radius: var(--radius-md); font-size: .78rem;
-    margin-bottom: 14px; border-left: 4px solid #dc2626;
+    margin-bottom: 14px; border-left: 4px solid var(--color-danger);
     display: flex; align-items: center; gap: 8px;
     font-weight: 500; grid-column: 1 / -1;
 }
@@ -1394,17 +1509,40 @@ input[type=number]::-webkit-outer-spin-button { opacity: .5; }
 .password-toggle {
     position: absolute; right: 10px; top: 50%;
     transform: translateY(-50%); cursor: pointer;
-    color: #94a3b8; background: transparent; padding: 0 4px; z-index: 10;
+    color: var(--text-tertiary); background: transparent; padding: 0 4px; z-index: 10;
 }
 
-.password-toggle:hover { color: #667eea; }
+.password-toggle:hover { color: var(--brand-accent); }
+
+/* ─────────────────────────────────────────────────────────────
+   18b. SECTION HEADERS (transactions page)
+
+   These were four inline style="..." attributes. An inline attribute beats
+   any stylesheet rule short of !important, so they could never have been
+   themed. The structural rules are written once and each modifier supplies
+   only its two colours, which the dark block then flips.
+───────────────────────────────────────────────────────────── */
+.section-head       { background: linear-gradient(135deg, var(--head-wash), var(--surface-raised)); }
+.section-head-title { color: var(--head-fg); }
+
+.section-head--sent     { --head-wash: var(--tint-info-bg);    --head-fg: var(--tint-info-fg); }
+.section-head--received { --head-wash: var(--tint-success-bg); --head-fg: var(--tint-success-fg); }
+.section-head--req-in   { --head-wash: var(--tint-warning-bg); --head-fg: var(--tint-warning-fg); }
+.section-head--req-out  { --head-wash: var(--tint-info-bg);    --head-fg: var(--tint-info-fg); }
+
+/* Brand indigo used as *text* rather than as a fill. It reads fine on white
+   but only manages ~3.5:1 on a dark card, so it resolves through
+   --brand-accent, which flips. Previously these were inline attributes. */
+.section-icon    { color: var(--brand-accent); }
+.preview-amount  { font-size: 1.2rem; color: var(--brand-accent); }
+.notif-empty-hint { font-size: .78rem; color: var(--text-tertiary); }
 
 /* ─────────────────────────────────────────────────────────────
    19. EMPTY STATES (shared)
 ───────────────────────────────────────────────────────────── */
-.empty-state { text-align: center; padding: 40px 20px; background: linear-gradient(135deg, #fafbff, #fff); border-radius: var(--radius-lg); }
-.empty-state i  { font-size: 3rem; color: #cbd5e0; margin-bottom: 15px; opacity: .7; }
-.empty-state h6 { color: #374151; font-weight: 700; margin-bottom: 8px; }
+.empty-state { text-align: center; padding: 40px 20px; background: linear-gradient(135deg, var(--wash-neutral), var(--surface-raised)); border-radius: var(--radius-lg); }
+.empty-state i  { font-size: 3rem; color: var(--text-tertiary); margin-bottom: 15px; opacity: .7; }
+.empty-state h6 { color: var(--text-body); font-weight: 700; margin-bottom: 8px; }
 .empty-state p  { color: var(--text-xlight); font-size: .87rem; }
 
 /* Floating empty icon */
@@ -1508,16 +1646,16 @@ input[type=number]::-webkit-outer-spin-button { opacity: .5; }
 
 .bs-divider {
     display: flex; align-items: center; gap: .75rem;
-    margin: 1.4rem 0; color: #cbd5e1; font-size: .78rem;
+    margin: 1.4rem 0; color: var(--text-tertiary); font-size: .78rem;
 }
 
 .bs-divider::before, .bs-divider::after {
-    content: ''; flex: 1; height: 1px; background: #e2e8f0;
+    content: ''; flex: 1; height: 1px; background: var(--border-subtle);
 }
 
 .bs-field { margin-bottom: 1.1rem; }
 
-.bs-field input::placeholder { color: #9ca3af; }
+.bs-field input::placeholder { color: var(--text-tertiary); }
 
 .bs-field input.has-eye { padding-right: 3rem; }
 
@@ -1525,22 +1663,224 @@ input[type=number]::-webkit-outer-spin-button { opacity: .5; }
     position: absolute; right: .95rem; top: 50%;
     transform: translateY(-50%);
     background: none; border: none;
-    color: #9ca3af; cursor: pointer;
+    color: var(--text-tertiary); cursor: pointer;
     font-size: 1rem; padding: 0;
     transition: color .2s;
 }
 
-.bs-eye:hover { color: #667eea; }
+.bs-eye:hover { color: var(--brand-accent); }
 
 .bs-error {
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    border-left: 3px solid #ef4444;
+    background: var(--tint-danger-bg);
+    border: 1px solid var(--tint-danger-border);
+    border-left: 3px solid var(--color-danger);
     border-radius: 10px;
     padding: .75rem 1rem;
     margin-bottom: 1.25rem;
-    color: #dc2626; font-size: .85rem;
+    color: var(--tint-danger-fg); font-size: .85rem;
     display: flex; align-items: flex-start; gap: .5rem;
 }
 
-.bs-secure i { color: #10b981; }
+.bs-secure i { color: var(--color-success); }
+
+/* ─────────────────────────────────────────────────────────────
+   22. DARK THEME
+
+   Overrides roles only — every name here appears in the ROLES section
+   of :root, and every role there appears here. test_theme.py asserts
+   both directions, so a role added to one and forgotten in the other
+   fails the suite rather than shipping as an unreadable patch.
+
+   Primitives are absent on purpose: the brand stays the brand. What
+   changes is what sits *behind* it.
+
+   No prefers-color-scheme block. The inline script in base.html reads
+   the media query when no choice has been stored and stamps the
+   attribute before first paint, which keeps this the only place dark
+   values are written — a second copy under a media query is what makes
+   these two lists drift apart.
+───────────────────────────────────────────────────────────── */
+[data-theme="dark"] {
+    color-scheme: dark;
+
+    /* Surfaces. Slate rather than pure black: #0f172a reads as a
+       deliberate ground, and #000 makes the shadows disappear. Each step
+       is a genuine lift so stacked cards stay distinguishable. */
+    --surface-page:    #0f172a;
+    --surface-raised:  #1b2437;
+    --surface-overlay: #232e45;
+    --surface-sunken:  #131c2e;
+    --surface-hover:   #26314a;
+    --grad-page-bg:    linear-gradient(135deg, #0f172a 0%, #1c2438 100%);
+
+    /* Text. Slightly off-white at the top end: #f8fafc on a dark ground
+       is sharp enough to shimmer on scroll, so the strongest tone stops
+       just short of white. */
+    --text-primary:   #e8edf7;
+    --text-body:      #dbe3f0;
+    --text-secondary: #97a5bd;
+    /* 6:1 on --surface-raised, and clears AA on every other surface too.
+       The obvious pick a few steps darker manages 3.57, which is fine for
+       an icon but not for the divider labels, placeholders and
+       empty-state copy that also read this token. */
+    --text-tertiary:  #94a2b8;
+    --text-on-brand:  #ffffff;
+
+    --border-subtle: #2b3651;
+    --border-strong: #3d4a6a;
+    --border-focus:  #8b9cf7;
+
+    /* Lightened well past the light-theme indigo. #4f46e5 as text on
+       --surface-raised is about 3.2:1; this clears 7:1. */
+    --brand-accent:       #a5b4fc;
+    --brand-accent-hover: #c7d2fe;
+
+    /* Tints invert: the wash becomes a dark, desaturated ground and the
+       foreground becomes the light tone. Backgrounds stay near the
+       surface family so a status pill reads as a tinted card, not a
+       glowing block. */
+    --tint-success-bg: #0d3b2e;  --tint-success-fg: #6ee7b7;  --tint-success-border: #1a5c47;
+    --tint-danger-bg:  #45191c;  --tint-danger-fg:  #fca5a5;  --tint-danger-border:  #6d2a2f;
+    --tint-warning-bg: #43310f;  --tint-warning-fg: #fcd34d;  --tint-warning-border: #6b4d16;
+    --tint-info-bg:    #17304f;  --tint-info-fg:    #93c5fd;  --tint-info-border:    #24487a;
+    --tint-purple-bg:  #2e2255;  --tint-purple-fg:  #c4b5fd;  --tint-purple-border:  #45348a;
+
+    --amount-positive: #4ade80;
+    --amount-negative: #f87171;
+
+    /* Deeper and more opaque than the light shadows, which are nearly
+       invisible against a dark ground. They still do not carry
+       elevation on their own — that is what the hairline is for. */
+    --shadow-sm:  0 2px 8px rgba(0,0,0,.4);
+    --shadow-md:  0 8px 24px -6px rgba(0,0,0,.55);
+    --shadow-lg:  0 20px 40px -10px rgba(0,0,0,.65);
+    --shadow-xl:  0 25px 50px -12px rgba(0,0,0,.75);
+
+    /* Carries elevation where the shadow cannot. */
+    --elevation-hairline: #2b3651;
+
+    /* Washes collapse toward their surfaces. A near-white tint fading
+       into a dark card is the single most obvious tell of a theme that
+       was bolted on, so each becomes a faint colour cast instead. */
+    --wash-brand:   #212b42;
+    --wash-warm:    #2e2717;
+    --wash-warm-hi: #38301c;
+    --wash-neutral: #1e283d;
+}
+
+/* ── Bootstrap bridge ────────────────────────────────────────────────
+   base.html stamps data-bs-theme alongside data-theme, so Bootstrap
+   5.3 recolours .card, .table, .alert and the form controls from its
+   own variables. Two jobs are left over.
+
+   First, point Bootstrap's surfaces at our tokens, or its slate-blue
+   dark grey sits a shade off every panel next to it.
+
+   Second, the utilities whose names hardcode a colour. .bg-light and
+   .text-dark mean "light" and "dark" literally, so Bootstrap leaves
+   them alone in dark mode and they keep painting a pale chip with pale
+   text — invisible. Templates use them on 20 badges and avatars, so
+   they are remapped rather than removed. */
+[data-theme="dark"] {
+    --bs-body-bg:            var(--surface-page);
+    --bs-body-color:         var(--text-body);
+    --bs-secondary-bg:       var(--surface-sunken);
+    --bs-tertiary-bg:        var(--surface-hover);
+    --bs-border-color:       var(--border-subtle);
+    --bs-emphasis-color:     var(--text-primary);
+    --bs-secondary-color:    var(--text-secondary);
+    --bs-card-bg:            var(--surface-raised);
+    --bs-card-border-color:  var(--border-subtle);
+}
+
+[data-theme="dark"] .bg-light {
+    background-color: var(--surface-sunken) !important;
+}
+
+[data-theme="dark"] .bg-white {
+    background-color: var(--surface-raised) !important;
+}
+
+[data-theme="dark"] .text-dark {
+    color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] .bg-secondary {
+    background-color: var(--surface-hover) !important;
+    color: var(--text-body) !important;
+}
+
+/* .table-light is a named colour variant, not a themed role, so Bootstrap
+   keeps it light in dark mode — the three admin table headers that use it
+   would be a bright strip with near-black text across a dark page. */
+[data-theme="dark"] .table-light {
+    --bs-table-bg: var(--surface-sunken);
+    --bs-table-color: var(--text-body);
+    --bs-table-border-color: var(--border-subtle);
+}
+
+/* Bootstrap tints .table rows by layering a translucent black over the
+   row, which on a dark ground darkens instead of lightens. */
+[data-theme="dark"] .table {
+    --bs-table-bg: transparent;
+    --bs-table-color: var(--text-body);
+    --bs-table-border-color: var(--border-subtle);
+    --bs-table-hover-bg: var(--surface-hover);
+    --bs-table-hover-color: var(--text-primary);
+    --bs-table-striped-bg: var(--surface-sunken);
+    --bs-table-striped-color: var(--text-body);
+}
+
+/* ── Elevation ───────────────────────────────────────────────────────
+   Shadows barely register on a dark ground, so raised surfaces take a
+   hairline as well. Transparent in light, where the shadow suffices,
+   which is why these are unconditional rather than dark-only.
+
+   Only surfaces that had no border of their own are listed. .sidebar-modern,
+   .user-popup and .register-card already carry one and resolve it through
+   a token that flips, so adding them here would have overwritten a visible
+   border with a transparent one in light mode. */
+.transaction-card,
+.table-card,
+.notif-list,
+.wide-send-card,
+.wide-request-card,
+.bs-form-box {
+    border: 1px solid var(--elevation-hairline);
+}
+
+/* Left panels of the send/request and auth cards sit on the brand
+   gradient and supply their own edge; a hairline would double it. */
+[data-theme="dark"] .card-left,
+[data-theme="dark"] .bs-left {
+    border: none;
+}
+
+/* ── Primitives used as surfaces ─────────────────────────────────────
+   --indigo-50 and --indigo-100 are primitives, so they do not flip —
+   correct for a brand fill, wrong for these four, which use them as a
+   *background* and would paint a near-white lavender block on a dark
+   panel. The light values stay as they are; only the dark case needs
+   redirecting to the surface family.
+
+   Kept as overrides rather than changing the rules above because indigo
+   tinting is the intended light-theme look, not an oversight. */
+[data-theme="dark"] .popup-info-row,
+[data-theme="dark"] .action-card .icon-wrapper {
+    background: var(--surface-sunken);
+}
+
+[data-theme="dark"] .popup-info-row:hover {
+    background: var(--surface-hover);
+}
+
+/* Also takes a foreground: --indigo-600 as text was picked to sit on that
+   near-white tint, and only manages about 3:1 once the tint is gone. */
+[data-theme="dark"] .nav-link:hover {
+    background: var(--surface-hover);
+    color: var(--brand-accent);
+}
+
+[data-theme="dark"] .action-card .icon-wrapper i {
+    color: var(--brand-accent);
+}

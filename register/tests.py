@@ -1,6 +1,10 @@
 from decimal import Decimal
+from io import StringIO
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -197,6 +201,50 @@ class SignInIdentifierTests(LocalRatesMixin, TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('_auth_user_id', self.client.session)
 
+    def test_a_username_cannot_squat_on_somebody_elses_email(self):
+        """Sign-in accepts either identifier, so they share one namespace.
+
+        Registering the username 'Tabish@Example.com' used to be allowed. That
+        address then matched two accounts, the backend refused to guess between
+        them, and the real owner could no longer sign in by email at all —
+        an account lockout available to anyone who knew the address.
+        """
+        response = self.client.post(reverse('register'), {
+            'username': 'Tabish@Example.com',
+            'first_name': 'Squat', 'last_name': 'Ter',
+            'email': 'squatter@example.com',
+            'password': STRONG_PASSWORD, 'password_confirm': STRONG_PASSWORD,
+            'currency': 'GBP',
+        })
+
+        self.assertEqual(response.status_code, 200, 'sign-up should be rejected')
+        self.assertFalse(User.objects.filter(email='squatter@example.com').exists())
+        # The victim is unaffected.
+        self.assertRedirects(self._login('Tabish@Example.com'), reverse('dashboard'))
+
+    def test_an_email_cannot_squat_on_somebody_elses_username(self):
+        """The other half of the shared namespace.
+
+        Needs a user whose username is itself email-shaped — otherwise the
+        duplicate-email rule catches the collision first and this proves
+        nothing about the username check.
+        """
+        holder = User.objects.create_user(
+            'holder@example.com', 'someone.else@example.com', STRONG_PASSWORD
+        )
+        UserProfile.objects.create(user=holder, balance=Decimal('10.00'))
+
+        response = self.client.post(reverse('register'), {
+            'username': 'newcomer',
+            'first_name': 'New', 'last_name': 'Comer',
+            'email': 'HOLDER@example.com',
+            'password': STRONG_PASSWORD, 'password_confirm': STRONG_PASSWORD,
+            'currency': 'GBP',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.filter(username='newcomer').exists())
+
     def test_the_form_says_it_accepts_either(self):
         page = self.client.get(reverse('login'))
         self.assertContains(page, 'Username or email')
@@ -318,3 +366,63 @@ class AdminRegistrationTests(LocalRatesMixin, TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(User.objects.filter(username='deputy').exists())
+
+
+class CreateAdminCommandTests(TestCase):
+    """`manage.py create_admin` is the only way to get a first admin account.
+
+    It bypasses the sign-up forms, so every rule they enforce has to be
+    enforced here separately — including the shared username/email namespace.
+    """
+
+    ENV = {'DJANGO_ADMIN_PASSWORD': STRONG_PASSWORD}
+
+    def _run(self, **kwargs):
+        options = {'username': 'root', 'email': 'root@example.com', 'noinput': True}
+        options.update(kwargs)
+        # stdout is swallowed so the command's success line does not interleave
+        # with the test runner's own progress output.
+        with patch.dict('os.environ', self.ENV):
+            call_command('create_admin', stdout=StringIO(), stderr=StringIO(), **options)
+
+    def test_creates_an_admin_with_no_balance(self):
+        self._run()
+
+        profile = UserProfile.objects.get(user__username='root')
+        self.assertTrue(profile.is_admin)
+        self.assertEqual(profile.balance, Decimal('0.00'))
+        self.assertTrue(profile.user.check_password(STRONG_PASSWORD))
+
+    def test_rejects_a_weak_password(self):
+        with patch.dict('os.environ', {'DJANGO_ADMIN_PASSWORD': '123'}):
+            with self.assertRaises(CommandError):
+                call_command('create_admin', username='root',
+                             email='root@example.com', noinput=True)
+        self.assertFalse(User.objects.filter(username='root').exists())
+
+    def test_requires_the_password_env_var_with_noinput(self):
+        with patch.dict('os.environ', {}, clear=True):
+            with self.assertRaises(CommandError):
+                call_command('create_admin', username='root',
+                             email='root@example.com', noinput=True)
+
+    def test_rejects_a_duplicate_username(self):
+        self._run()
+        with self.assertRaises(CommandError):
+            self._run(email='other@example.com')
+
+    def test_rejects_a_duplicate_email(self):
+        self._run()
+        with self.assertRaises(CommandError):
+            self._run(username='other')
+
+    def test_rejects_a_username_matching_an_existing_email(self):
+        """Sign-in accepts either identifier, so the two share a namespace."""
+        self._run()
+        with self.assertRaises(CommandError):
+            self._run(username='ROOT@example.com', email='second@example.com')
+
+    def test_rejects_an_email_matching_an_existing_username(self):
+        self._run(username='holder@example.com', email='someone@example.com')
+        with self.assertRaises(CommandError):
+            self._run(username='second', email='HOLDER@example.com')

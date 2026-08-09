@@ -19,6 +19,7 @@ Balances move under database row locks, money is `Decimal` end to end, and confi
 - Currency conversion through an internal REST endpoint, with a logged fallback
 - Notifications for every payment event
 - Admin dashboard covering all users, balances and transactions
+- Light and dark themes, following the operating system until you pick one
 
 ## Screens
 
@@ -105,6 +106,18 @@ Open **https://localhost:8000/webapps2026/** (or `http://` if you used `runserve
 
 Your browser will warn about the self-signed certificate. That is expected — click through it.
 
+### Reaching it from another device
+
+`run_https.sh` binds to `127.0.0.1`, so the server is only reachable from your own machine. It also turns `DEBUG` on, and a debug server hands out tracebacks with source, settings and local variables to anyone who can reach the port — not something to expose on a café or office network.
+
+To test on a phone or another machine on a network you trust:
+
+```bash
+BIND=0.0.0.0:8000 ./run_https.sh
+```
+
+You will also need to add that host to `DJANGO_ALLOWED_HOSTS` in your `.env`.
+
 ### HTTP instead of HTTPS
 
 `run_https.sh` is the recommended way to run this, since the app is designed around HTTPS. If you would rather skip the certificate warning, or you are on a shell without bash, set `DJANGO_USE_HTTPS=False` in your `.env` and use `python manage.py runserver`.
@@ -141,7 +154,7 @@ Django superusers created with `createsuperuser` are also granted the in-app adm
 python manage.py test
 ```
 
-65 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership, output escaping, CSRF-protected sign-out, and admin access control. They never touch the network — the conversion client is stubbed onto its local fallback.
+102 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, admin access control, the `create_admin` command, the shared username/email namespace, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
 
 ### Continuous integration
 
@@ -232,6 +245,12 @@ A few decisions that are easy to get wrong in an application that moves money.
 
 **Configuration is production-safe by default.** `DEBUG` is off and `DJANGO_SECRET_KEY` is required unless it is explicitly enabled, so a misconfigured deployment fails at startup rather than quietly serving tracebacks. The development entrypoint opts into debug mode itself.
 
+**Themeable colours are named for their role, not their value.** `static/css/style.css` separates brand *primitives* (`--indigo-600`, which is the same purple in any theme) from *roles* (`--surface-raised`, `--text-secondary`), and only the roles are overridden for dark mode. A name like `--text-dark` cannot survive a theme flip — it reads as a contradiction the moment the text is light — so those older names are kept as aliases pointing at roles, and new rules use the roles directly.
+
+The theme is applied by a small inline script in `<head>`, before the stylesheet loads. Anything later — an external file, or a script after the `<link>` — means a dark-mode user watches a white page for the length of that request. With no stored preference the operating system decides, and an open tab follows the OS if it changes; pressing the toggle stores an explicit choice that wins from then on.
+
+`test_theme.py` asserts that the light and dark role sets match in both directions, and that every dark text/surface pairing the templates produce clears WCAG AA. Both failures are otherwise invisible during development: a role missing its dark value just inherits the light one, and a foreground that is too dim looks acceptable at full screen brightness.
+
 ## Security Notes
 
 This is a demonstration project, not a production payment system. Things worth knowing if you run or extend it:
@@ -240,6 +259,8 @@ This is a demonstration project, not a production payment system. Things worth k
 - **Certificate verification** for the conversion service is disabled by default, because the development server presents a self-signed certificate. Set `DJANGO_CONVERSION_VERIFY_TLS=True` behind a real certificate.
 - **Exchange rates are hard-coded** in `conversionservice/rates.py`. Swap that module for a rate provider to make them live.
 - Debug mode, allowed hosts, and cookie security are all environment-driven and default to the safe setting.
+- **Usernames and email addresses share one namespace.** Sign-in accepts either, so a username identical to somebody else's email would make that address match two accounts. The backend refuses to guess between them, which means the collision locks the real owner out of email sign-in — so both sign-up forms and `create_admin` reject a value already in use as the other kind of identifier. If you add another account-creation path, it has to enforce the same rule.
+- **Sessions idle out after twelve hours** rather than Django's default fortnight, and the window slides on each request so an active session is not interrupted.
 
 ## Author
 

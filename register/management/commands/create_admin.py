@@ -47,6 +47,21 @@ class Command(BaseCommand):
         if User.objects.filter(email__iexact=email).exists():
             raise CommandError(f'A user with the email {email!r} already exists.')
 
+        # Sign-in accepts either identifier, so they share one namespace and
+        # this command has to enforce it too — it does not go through the
+        # sign-up forms. A collision makes the shared value match two accounts,
+        # and register.backends refuses to guess between them.
+        if User.objects.filter(email__iexact=username).exists():
+            raise CommandError(
+                f'{username!r} is already in use as another account\'s email address. '
+                'Sign-in accepts either identifier, so it must be unique across both.'
+            )
+        if User.objects.filter(username__iexact=email).exists():
+            raise CommandError(
+                f'{email!r} is already in use as another account\'s username. '
+                'Sign-in accepts either identifier, so it must be unique across both.'
+            )
+
         password = self._get_password(noinput=options['noinput'], username=username, email=email)
 
         with transaction.atomic():

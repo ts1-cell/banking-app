@@ -7,7 +7,7 @@
 <div class="container py-4">
     <div class="mb-5">
         <h4 class="mb-2">
-            <i class="bi bi-clock-history me-2" style="color:#667eea;"></i>
+            <i class="bi bi-clock-history me-2 section-icon"></i>
             <span class="section-header">Transaction History</span>
         </h4>
         <p class="text-muted small" style="margin-top:12px;">Track all your payments and requests in one place</p>
@@ -24,10 +24,10 @@
     <!-- Sent Payments -->
     <div class="transaction-card card shadow-sm mb-4">
         <div class="card-body p-0">
-            <div class="p-4" style="background:linear-gradient(135deg,#f8f9ff,#fff);">
+            <div class="p-4 section-head section-head--sent">
                 <div class="d-flex align-items-center mb-3">
                     <div class="icon-circle icon-sent"><i class="bi bi-send-fill fs-5"></i></div>
-                    <h6 class="mb-0 fw-bold" style="color:#4c51bf;">Sent Payments</h6>
+                    <h6 class="mb-0 fw-bold section-head-title">Sent Payments</h6>
                     <span class="badge bg-light text-dark ms-3 rounded-pill">{{ sent|length }}</span>
                 </div>
             </div>
@@ -61,10 +61,10 @@
     <!-- Received Payments -->
     <div class="transaction-card card shadow-sm mb-4">
         <div class="card-body p-0">
-            <div class="p-4" style="background:linear-gradient(135deg,#f0fdf4,#fff);">
+            <div class="p-4 section-head section-head--received">
                 <div class="d-flex align-items-center mb-3">
                     <div class="icon-circle icon-received"><i class="bi bi-arrow-down-circle-fill fs-5"></i></div>
-                    <h6 class="mb-0 fw-bold" style="color:#059669;">Received Payments</h6>
+                    <h6 class="mb-0 fw-bold section-head-title">Received Payments</h6>
                     <span class="badge bg-light text-dark ms-3 rounded-pill">{{ received|length }}</span>
                 </div>
             </div>
@@ -96,10 +96,10 @@
     <!-- Requests Received -->
     <div class="transaction-card card shadow-sm mb-4">
         <div class="card-body p-0">
-            <div class="p-4" style="background:linear-gradient(135deg,#fffbeb,#fff);">
+            <div class="p-4 section-head section-head--req-in">
                 <div class="d-flex align-items-center mb-3">
                     <div class="icon-circle icon-request-received"><i class="bi bi-bell-fill fs-5"></i></div>
-                    <h6 class="mb-0 fw-bold" style="color:#d97706;">Payment Requests Received</h6>
+                    <h6 class="mb-0 fw-bold section-head-title">Payment Requests Received</h6>
                     <span class="badge bg-light text-dark ms-3 rounded-pill">{{ payment_requests_received|length }}</span>
                 </div>
             </div>
@@ -147,10 +147,10 @@
     <!-- Requests Sent -->
     <div class="transaction-card card shadow-sm mb-4">
         <div class="card-body p-0">
-            <div class="p-4" style="background:linear-gradient(135deg,#f0f9ff,#fff);">
+            <div class="p-4 section-head section-head--req-out">
                 <div class="d-flex align-items-center mb-3">
                     <div class="icon-circle icon-request-sent"><i class="bi bi-arrow-up-circle-fill fs-5"></i></div>
-                    <h6 class="mb-0 fw-bold" style="color:#0891b2;">Payment Requests Sent</h6>
+                    <h6 class="mb-0 fw-bold section-head-title">Payment Requests Sent</h6>
                     <span class="badge bg-light text-dark ms-3 rounded-pill">{{ payment_requests_sent|length }}</span>
                 </div>
             </div>
