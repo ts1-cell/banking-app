@@ -7,7 +7,7 @@
 
 A Django web application for sending and requesting money between users, with automatic currency conversion across GBP, USD and EUR handled by an internal REST service.
 
-Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 107 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
+Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 112 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
 
 ![The member dashboard, showing an available balance and recent activity](docs/dashboard.png)
 
@@ -154,7 +154,7 @@ Django superusers created with `createsuperuser` are also granted the in-app adm
 python manage.py test
 ```
 
-107 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, admin access control, the `create_admin` command, the shared username/email namespace, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
+112 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, sign-in throttling, the idle timeout, admin access control, the `create_admin` command, the shared username/email namespace, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
 
 ### Continuous integration
 
@@ -261,7 +261,8 @@ This is a demonstration project, not a production payment system. Things worth k
 - **Exchange rates are hard-coded** in `conversionservice/rates.py`. Swap that module for a rate provider to make them live.
 - Debug mode, allowed hosts, and cookie security are all environment-driven and default to the safe setting.
 - **Usernames and email addresses share one namespace.** Sign-in accepts either, so a username identical to somebody else's email would make that address match two accounts. The backend refuses to guess between them, which means the collision locks the real owner out of email sign-in — so both sign-up forms and `create_admin` reject a value already in use as the other kind of identifier. If you add another account-creation path, it has to enforce the same rule.
-- **Sessions idle out after twelve hours** rather than Django's default fortnight, and the window slides on each request so an active session is not interrupted.
+- **Sessions idle out after twelve hours** rather than Django's default fortnight, and the window slides on each request so an active session is not interrupted. The notification badge's background poll does not count as activity.
+- **Sign-in is throttled**: five failures for one username or email from one address block that pair for fifteen minutes. Counts live in process memory, so configure a shared cache before running several workers. The address is `REMOTE_ADDR`; behind a reverse proxy, make sure that is the visitor's address, or a stranger can lock an account for everyone.
 
 ## Author
 

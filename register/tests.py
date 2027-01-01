@@ -1,12 +1,16 @@
+from datetime import timedelta
 from decimal import Decimal
 from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
+from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from conversionservice.testutils import LocalRatesMixin
 from register.models import UserProfile, get_or_create_profile
@@ -160,6 +164,70 @@ class LoginTests(LocalRatesMixin, TestCase):
             reverse('login'), {'username': 'root', 'password': STRONG_PASSWORD}
         )
         self.assertRedirects(response, reverse('admin_dashboard'))
+
+
+class SignInThrottleTests(LocalRatesMixin, TestCase):
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.addCleanup(cache.clear)
+        make = User.objects.create_user
+        for name in ('alice', 'bob'):
+            UserProfile.objects.create(user=make(name, f'{name}@example.com', STRONG_PASSWORD))
+
+    def _login(self, username='alice', password=STRONG_PASSWORD, **extra):
+        return self.client.post(
+            reverse('login'), {'username': username, 'password': password}, **extra
+        )
+
+    def _fail(self, times):
+        for _ in range(times):
+            self.assertContains(self._login(password='wrong'), 'No account matches')
+
+    def test_the_right_password_is_refused_after_five_failures(self):
+        self._fail(5)
+
+        for name in ('alice', 'ALICE'):
+            self.assertContains(self._login(name), 'Too many failed sign-in attempts')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_the_block_ends_after_fifteen_minutes(self):
+        self._fail(5)
+        with patch('django.core.cache.backends.locmem.time.time',
+                   return_value=timezone.now().timestamp() + 15 * 60 + 1):
+            self.assertRedirects(self._login(), reverse('dashboard'))
+
+    def test_the_block_covers_one_account_from_one_address(self):
+        self._fail(5)
+
+        self.assertRedirects(self._login('bob'), reverse('dashboard'))
+        self.client.logout()
+        self.assertRedirects(self._login(REMOTE_ADDR='10.0.0.9'), reverse('dashboard'))
+
+    def test_signing_in_resets_the_count(self):
+        self._fail(4)
+        self._login()
+        self.client.logout()
+        self._fail(5)
+
+
+class IdleTimeoutTests(LocalRatesMixin, TestCase):
+
+    def test_browsing_extends_the_session_but_the_badge_poll_does_not(self):
+        user = User.objects.create_user('alice', 'alice@example.com', STRONG_PASSWORD)
+        self.client.force_login(user)
+        soon = timezone.now() + timedelta(hours=1)
+        Session.objects.update(expire_date=soon)
+
+        response = self.client.get(reverse('notification_count'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('sessionid', response.cookies)
+        self.assertEqual(Session.objects.get().expire_date, soon)
+
+        response = self.client.get(reverse('dashboard'))
+        self.assertIn('sessionid', response.cookies)
+        self.assertGreater(Session.objects.get().expire_date, soon)
 
 
 class SignInIdentifierTests(LocalRatesMixin, TestCase):
