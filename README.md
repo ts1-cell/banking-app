@@ -5,8 +5,6 @@
 [![Django 5.2](https://img.shields.io/badge/django-5.2-092E20)](https://www.djangoproject.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**[Try the live demo](https://banking-app-ztm7.onrender.com)**. No installation needed. The money is not real, so sign up with made-up details and a password you use nowhere else. The server sleeps when idle, and the first page can take about a minute.
-
 A Django web application for sending and requesting money between users, with automatic currency conversion across GBP, USD and EUR handled by an internal REST service.
 
 Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 133 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
