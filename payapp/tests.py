@@ -73,6 +73,16 @@ class SendPaymentTests(LocalRatesMixin, TestCase):
         self.assertEqual(self.balances(), (Decimal('400.00'), Decimal('627.00')))
         self.assertEqual(Transaction.objects.get().converted_amount, Decimal('127.00'))
 
+    def test_rejects_an_amount_that_converts_to_nothing(self):
+        UserProfile.objects.filter(user=self.alice).update(currency='USD')
+
+        response = self.client.post(
+            reverse('send_payment'), {'receiver_email': 'bob@example.com', 'amount': '0.01'}
+        )
+
+        self.assertContains(response, 'too small to convert')
+        self.assertEqual(self.balances(), (Decimal('500.00'), Decimal('500.00')))
+
     def test_rejects_a_transfer_larger_than_the_balance(self):
         response = self.client.post(
             reverse('send_payment'), {'receiver_email': 'bob@example.com', 'amount': '10000.00'}
@@ -294,7 +304,10 @@ class PaymentRequestTests(LocalRatesMixin, TestCase):
         response = self.client.get(reverse('transactions'))
 
         self.assertContains(response, '100.00 USD')
-        self.assertContains(response, 'You pay about 78.74 GBP')
+        self.assertContains(response, 'You pay about 78.75 GBP')
+
+        self.client.post(self.url(), {'action': 'accept'})
+        self.assertEqual(self.balances()[1], Decimal('421.25'))
 
     def test_cannot_accept_for_a_requester_who_could_not_use_the_money(self):
         for model, pk, change in (

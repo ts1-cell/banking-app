@@ -6,7 +6,7 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from conversionservice.client import convert as convert_via_service
-from conversionservice.rates import UnsupportedCurrency, convert, get_rate
+from conversionservice.rates import SUPPORTED_CURRENCIES, UnsupportedCurrency, convert, get_rate
 from conversionservice.testutils import LocalRatesMixin, QuietLogsMixin
 
 
@@ -29,6 +29,27 @@ class RateTableTests(SimpleTestCase):
             with self.subTest(currency=currency):
                 out = convert('GBP', currency, Decimal('500'))
                 self.assertEqual(convert(currency, 'GBP', out), Decimal('500.00'))
+
+    def test_rounding_never_creates_money(self):
+        for source in SUPPORTED_CURRENCIES:
+            for target in SUPPORTED_CURRENCIES:
+                for pennies in range(1, 200):
+                    paid = Decimal(pennies) / 100
+                    exact = paid * get_rate(source, target)
+                    with self.subTest(source=source, target=target, paid=paid):
+                        # 1e-20 absorbs the truncation of a repeating rate.
+                        credit = convert(source, target, paid)
+                        self.assertLessEqual(credit, exact + Decimal('1e-20'))
+                        self.assertLess(exact - credit, Decimal('0.01'))
+                        debit = convert(source, target, paid, round_up=True)
+                        self.assertGreaterEqual(debit, exact - Decimal('1e-20'))
+                        self.assertLess(debit - exact, Decimal('0.01'))
+
+    def test_exact_conversions_are_not_rounded_either_way(self):
+        for round_up in (False, True):
+            self.assertEqual(
+                convert('USD', 'GBP', '127', round_up=round_up), Decimal('100.00')
+            )
 
     def test_result_is_quantised_to_two_places(self):
         self.assertEqual(convert('GBP', 'USD', '0.01').as_tuple().exponent, -2)
@@ -63,6 +84,14 @@ class ConversionEndpointTests(QuietLogsMixin, TestCase):
         self.assertEqual(body['from_currency'], 'GBP')
         self.assertEqual(body['to_currency'], 'USD')
         self.assertEqual(Decimal(body['converted_amount']), Decimal('127.00'))
+
+    def test_rounds_down_unless_asked_to_round_up(self):
+        url = reverse('conversion', args=['USD', 'GBP', '100'])
+
+        self.assertEqual(self.client.get(url).json()['converted_amount'], '78.74')
+        self.assertEqual(
+            self.client.get(url, {'rounding': 'up'}).json()['converted_amount'], '78.75'
+        )
 
     def test_currency_codes_are_case_insensitive(self):
         response = self.client.get(reverse('conversion', args=['gbp', 'usd', '100']))
@@ -103,6 +132,14 @@ class ConversionClientTests(SimpleTestCase):
             requested_url.endswith('/GBP/USD/100/'),
             f'expected a trailing slash to avoid an APPEND_SLASH redirect, got {requested_url}',
         )
+
+    def test_passes_the_rounding_direction_to_the_service(self):
+        with patch('conversionservice.client.requests.get') as mock_get:
+            mock_get.return_value.raise_for_status.return_value = None
+            mock_get.return_value.json.return_value = {'converted_amount': '78.75'}
+            convert_via_service('USD', 'GBP', '100', round_up=True)
+
+        self.assertEqual(mock_get.call_args.kwargs['params'], {'rounding': 'up'})
 
     def test_falls_back_to_local_rates_when_unreachable(self):
         # assertLogs both asserts the warning and keeps it out of test output.
