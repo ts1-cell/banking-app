@@ -1,7 +1,10 @@
+import hashlib
+
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 
 
@@ -103,6 +106,9 @@ class LoginForm(AuthenticationForm):
     so the form matches what the backend actually accepts.
     """
 
+    MAX_FAILURES = 5
+    LOCKOUT_SECONDS = 15 * 60
+
     username = forms.CharField(label='Username or email')
 
     error_messages = {
@@ -116,4 +122,28 @@ class LoginForm(AuthenticationForm):
             'No account matches that username or email and password. '
             'Your password is case-sensitive; your username and email are not.'
         ),
+        'too_many_failures': (
+            'Too many failed sign-in attempts. Please try again in 15 minutes.'
+        ),
     }
+
+    def clean(self):
+        username = self.cleaned_data.get('username')
+        if not username or not self.cleaned_data.get('password'):
+            return super().clean()
+
+        # Keyed on the address too, so that a stranger cannot lock the real
+        # owner out. Hashed because usernames are not safe cache keys.
+        identity = f"{self.request.META['REMOTE_ADDR']} {username.casefold()}"
+        key = 'login-failures-' + hashlib.sha256(identity.encode()).hexdigest()
+
+        # Counted before the password is checked, so parallel guesses cannot
+        # all slip in under the limit.
+        cache.add(key, 0, self.LOCKOUT_SECONDS)
+        if cache.incr(key) > self.MAX_FAILURES:
+            raise forms.ValidationError(
+                self.error_messages['too_many_failures'], code='too_many_failures'
+            )
+        cleaned_data = super().clean()
+        cache.delete(key)
+        return cleaned_data
