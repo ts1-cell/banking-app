@@ -10,7 +10,7 @@ consistent. A per-pair table has to be kept invertible by hand, and usually
 isn't.
 """
 
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_DOWN, ROUND_UP
 
 #: Value of one unit of the base currency (GBP) in each supported currency.
 _RATES_AGAINST_GBP = {
@@ -41,8 +41,11 @@ def get_rate(from_currency, to_currency):
     return target / source
 
 
-def convert(from_currency, to_currency, amount):
+def convert(from_currency, to_currency, amount, *, round_up=False):
     """Convert amount between two currencies, rounded to two decimal places.
+
+    Rounds down, which suits a credit. Pass round_up=True for a debit, so that
+    neither side of a payment can gain from the rounding.
 
     Raises UnsupportedCurrency for unknown codes and ValueError for a negative
     or unparseable amount.
@@ -55,10 +58,8 @@ def convert(from_currency, to_currency, amount):
     if not amount.is_finite() or amount < 0:
         raise ValueError('Amount must be a non-negative number.')
 
-    if from_currency == to_currency:
-        # Still validate the code so callers get a consistent error.
-        get_rate(from_currency, to_currency)
-        return amount.quantize(CENTS, rounding=ROUND_HALF_UP)
-
-    converted = amount * get_rate(from_currency, to_currency)
-    return converted.quantize(CENTS, rounding=ROUND_HALF_UP)
+    get_rate(from_currency, to_currency)  # validates both codes
+    # Multiplied before dividing: a pre-divided rate is truncated, and rounding
+    # down would then turn an exact 100.00 into 99.99.
+    converted = amount * _RATES_AGAINST_GBP[to_currency] / _RATES_AGAINST_GBP[from_currency]
+    return converted.quantize(CENTS, rounding=ROUND_UP if round_up else ROUND_DOWN)

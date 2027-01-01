@@ -131,6 +131,9 @@
 ───────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* Keeps the target of an in-page link clear of the sticky navbar. */
+html { scroll-padding-top: calc(var(--navbar-height) + 1rem); }
+
 body {
     font-family: var(--font-main);
     background-color: var(--main-bg);

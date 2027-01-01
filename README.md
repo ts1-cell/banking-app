@@ -7,7 +7,7 @@
 
 A Django web application for sending and requesting money between users, with automatic currency conversion across GBP, USD and EUR handled by an internal REST service.
 
-Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 76 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
+Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 133 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
 
 ![The member dashboard, showing an available balance and recent activity](docs/dashboard.png)
 
@@ -154,7 +154,7 @@ Django superusers created with `createsuperuser` are also granted the in-app adm
 python manage.py test
 ```
 
-102 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, admin access control, the `create_admin` command, the shared username/email namespace, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
+133 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, sign-in throttling, the idle timeout, admin access control, the `create_admin` command, the shared username/email namespace, unique emails, conversion rounding, paged lists, pinned CDN files, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
 
 ### Continuous integration
 
@@ -207,7 +207,7 @@ GET /webapps2026/conversion/GBP/USD/100/
 }
 ```
 
-Supported currencies: GBP, USD, EUR. Monetary values are strings rather than JSON numbers so that clients cannot silently decode an exact decimal amount into a binary float. Rates are stored against a single base currency, so conversions round-trip exactly.
+Supported currencies: GBP, USD, EUR. Monetary values are strings rather than JSON numbers so that clients cannot silently decode an exact decimal amount into a binary float. Rates are stored against a single base currency, so the two directions always agree. Amounts are rounded down to the penny; add `?rounding=up` to round up.
 
 ## Environment Variables
 
@@ -220,7 +220,7 @@ Set these in `.env` (copy `.env.example` to get started) or as real environment 
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | Comma-separated list of permitted hosts. |
 | `DJANGO_USE_HTTPS` | `True` | Marks session and CSRF cookies secure. Set to `False` if you serve over plain HTTP, otherwise login will not work. |
 | `DJANGO_CONVERSION_SERVICE_URL` | `https://localhost:8000/webapps2026/conversion` | Base URL of the conversion service. |
-| `DJANGO_CONVERSION_VERIFY_TLS` | `False` | Verify the conversion service's certificate. Off by default because development uses a self-signed cert; turn on in production. |
+| `DJANGO_CONVERSION_VERIFY_TLS` | `True` unless `DJANGO_DEBUG=True` | Verify the conversion service's certificate. Off in development because it uses a self-signed cert. |
 | `DJANGO_CONVERSION_TIMEOUT` | `3` | Conversion request timeout, in seconds. |
 | `DJANGO_INITIAL_BALANCE_GBP` | `500.00` | Starting balance for a new member, converted into their chosen currency. |
 | `DJANGO_ADMIN_PASSWORD` | — | Read by `manage.py create_admin` so the password never appears in shell history. |
@@ -240,7 +240,9 @@ A few decisions that are easy to get wrong in an application that moves money.
 
 **Money is never a float.** Amounts are `Decimal` from the form field to the database column. The REST endpoint serialises them as JSON strings rather than numbers, so a client decoding the response cannot silently turn an exact decimal into a binary float.
 
-**Rates derive from a single base currency.** A table of individual pairs has to be kept mutually invertible by hand, and usually isn't — quoting GBP→USD at 1.27 and USD→GBP at 0.79 destroys about 1.7% of the amount on every round trip. Rates are now stored against GBP and the reverse direction is computed, so a GBP→USD→GBP round trip returns the original amount exactly. There is a test asserting it.
+**Rates derive from a single base currency.** A table of individual pairs has to be kept mutually invertible by hand, and usually isn't — quoting GBP→USD at 1.27 and USD→GBP at 0.79 destroys about 1.7% of the amount on every round trip. Rates are now stored against GBP and the reverse direction is computed, so 500 GBP→USD→GBP returns exactly 500. There is a test asserting it.
+
+**Rounding never creates money.** Credits round down and debits round up, so no series of tiny transfers can earn a penny from the rounding. An amount worth less than a penny to the recipient is refused.
 
 **The balance check happens inside the lock.** Reading a balance, comparing it to the amount, then writing is a time-of-check/time-of-use race: two concurrent transfers can both pass the check and both commit, overdrawing the account. Both profiles are re-read with `select_for_update()` *inside* the transaction, in a single query so that two transfers touching the same pair of accounts cannot deadlock by acquiring locks in opposite orders.
 
@@ -262,6 +264,8 @@ This project is configured for one-click deployment to Render using a blueprint.
 5. The build script runs migrations and creates the admin user automatically.
 6. Open the deployed URL. The admin account is ready to use.
 
+If existing accounts share an email address, the migration stops the build and names them. Give each its own email, then deploy again.
+
 The free Postgres tier deletes the database after 90 days of inactivity. Upgrade to a paid plan for persistent storage.
 
 Static files are served by WhiteNoise. The conversion service calls the deployment URL (set automatically via `RENDER_EXTERNAL_URL`).
@@ -279,11 +283,13 @@ The theme is applied by a small inline script in `<head>`, before the stylesheet
 This is a demonstration project, not a production payment system. Things worth knowing if you run or extend it:
 
 - **SQLite** is the local default and is fine for a demo, but it serialises all writes and ignores the `select_for_update()` that balance updates rely on, so the row locking is not real under concurrency. Set `DATABASE_URL` to a `postgres://` URL for the locking to mean something — the Render blueprint does this for you.
-- **Certificate verification** for the conversion service is disabled by default, because the development server presents a self-signed certificate. Set `DJANGO_CONVERSION_VERIFY_TLS=True` behind a real certificate.
+- **Certificate verification** for the conversion service is disabled in debug mode, because the development server presents a self-signed certificate. Everywhere else it is on, and a service whose certificate fails is ignored in favour of the local rates.
+- **Users with payments cannot be deleted**, because that would erase the other party's history too. Set `is_active=False` instead.
 - **Exchange rates are hard-coded** in `conversionservice/rates.py`. Swap that module for a rate provider to make them live.
 - Debug mode, allowed hosts, and cookie security are all environment-driven and default to the safe setting.
-- **Usernames and email addresses share one namespace.** Sign-in accepts either, so a username identical to somebody else's email would make that address match two accounts. The backend refuses to guess between them, which means the collision locks the real owner out of email sign-in — so both sign-up forms and `create_admin` reject a value already in use as the other kind of identifier. If you add another account-creation path, it has to enforce the same rule.
-- **Sessions idle out after twelve hours** rather than Django's default fortnight, and the window slides on each request so an active session is not interrupted.
+- **Usernames and email addresses share one namespace.** Sign-in accepts either, so a username identical to somebody else's email would make that address match two accounts. The backend refuses to guess between them, which means the collision locks the real owner out of email sign-in — so both sign-up forms and `create_admin` reject a value already in use as the other kind of identifier. If you add another account-creation path, it has to enforce the same rule. Email addresses themselves are also unique in the database, ignoring case, so two simultaneous sign-ups cannot share one.
+- **Sessions idle out after twelve hours** rather than Django's default fortnight, and the window slides on each request so an active session is not interrupted. The notification badge's background poll does not count as activity.
+- **Sign-in is throttled**: five failures for one username or email from one address block that pair for fifteen minutes. Counts live in process memory, so configure a shared cache before running several workers; `render.yaml` runs one worker with eight threads for this reason. On Render the address comes from `CF-Connecting-IP`, which its Cloudflare proxy sets. Elsewhere it is `REMOTE_ADDR`; behind another reverse proxy, change `CLIENT_IP_HEADER` in settings, or a stranger can lock an account for everyone.
 
 ## Author
 

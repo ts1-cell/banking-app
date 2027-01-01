@@ -1,12 +1,19 @@
+from datetime import timedelta
 from decimal import Decimal
+from importlib import import_module
 from io import StringIO
 from unittest.mock import patch
 
+from django.apps import apps
 from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
+from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase
+from django.db import IntegrityError, connection, transaction
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from conversionservice.testutils import LocalRatesMixin
 from register.models import UserProfile, get_or_create_profile
@@ -160,6 +167,127 @@ class LoginTests(LocalRatesMixin, TestCase):
             reverse('login'), {'username': 'root', 'password': STRONG_PASSWORD}
         )
         self.assertRedirects(response, reverse('admin_dashboard'))
+
+
+class UniqueEmailTests(LocalRatesMixin, TestCase):
+
+    def test_the_database_refuses_a_duplicate_email(self):
+        User.objects.create_user('alice', 'alice@example.com', STRONG_PASSWORD)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.create_user('alice2', 'ALICE@example.com', STRONG_PASSWORD)
+
+    def test_accounts_without_an_email_are_still_allowed(self):
+        User.objects.create_user('one')
+        User.objects.create_user('two')
+
+    def test_losing_a_sign_up_race_shows_a_form_error(self):
+        boss = User.objects.create_user('boss', 'boss@example.com', STRONG_PASSWORD)
+        UserProfile.objects.create(user=boss, is_admin=True)
+        data = {
+            'username': 'alice', 'first_name': 'Alice', 'last_name': 'Adams',
+            'email': 'boss@example.com', 'password': STRONG_PASSWORD,
+            'password_confirm': STRONG_PASSWORD, 'currency': 'GBP',
+        }
+        # Skipping the form's check stands in for another sign-up that commits
+        # between the check and the insert.
+        with patch('register.forms.BaseAccountForm.clean_email',
+                   lambda form: form.cleaned_data['email']):
+            for url, user in (('register', None), ('admin_register', boss)):
+                with self.subTest(url):
+                    if user:
+                        self.client.force_login(user)
+                    response = self.client.post(reverse(url), data)
+                    self.assertContains(response, 'has just been taken')
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_the_migration_names_existing_duplicates(self):
+        migration = import_module('register.migrations.0002_unique_user_email')
+        with connection.cursor() as cursor:
+            cursor.execute('DROP INDEX register_unique_user_email')
+        User.objects.create_user('alice', 'alice@example.com')
+        User.objects.create_user('alice2', 'ALICE@example.com')
+
+        with self.assertRaisesMessage(RuntimeError, 'alice, alice2'):
+            migration.refuse_duplicates(apps, None)
+
+
+class SignInThrottleTests(LocalRatesMixin, TestCase):
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.addCleanup(cache.clear)
+        make = User.objects.create_user
+        for name in ('alice', 'bob'):
+            UserProfile.objects.create(user=make(name, f'{name}@example.com', STRONG_PASSWORD))
+
+    def _login(self, username='alice', password=STRONG_PASSWORD, **extra):
+        return self.client.post(
+            reverse('login'), {'username': username, 'password': password}, **extra
+        )
+
+    def _fail(self, times):
+        for _ in range(times):
+            self.assertContains(self._login(password='wrong'), 'No account matches')
+
+    def test_the_right_password_is_refused_after_five_failures(self):
+        self._fail(5)
+
+        for name in ('alice', 'ALICE'):
+            self.assertContains(self._login(name), 'Too many failed sign-in attempts')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_the_block_ends_after_fifteen_minutes(self):
+        self._fail(5)
+        with patch('django.core.cache.backends.locmem.time.time',
+                   return_value=timezone.now().timestamp() + 15 * 60 + 1):
+            self.assertRedirects(self._login(), reverse('dashboard'))
+
+    def test_the_block_covers_one_account_from_one_address(self):
+        self._fail(5)
+
+        self.assertRedirects(self._login('bob'), reverse('dashboard'))
+        self.client.logout()
+        self.assertRedirects(self._login(REMOTE_ADDR='10.0.0.9'), reverse('dashboard'))
+
+    @override_settings(CLIENT_IP_HEADER='HTTP_CF_CONNECTING_IP')
+    def test_visitors_behind_the_render_proxy_are_told_apart(self):
+        for _ in range(5):
+            self._login(password='wrong', HTTP_CF_CONNECTING_IP='203.0.113.1')
+
+        blocked = self._login(HTTP_CF_CONNECTING_IP='203.0.113.1')
+        self.assertContains(blocked, 'Too many failed sign-in attempts')
+        owner = self._login(HTTP_CF_CONNECTING_IP='203.0.113.2')
+        self.assertRedirects(owner, reverse('dashboard'))
+
+    def test_the_proxy_header_is_ignored_elsewhere(self):
+        for n in range(5):
+            self._login(password='wrong', HTTP_CF_CONNECTING_IP=f'203.0.113.{n}')
+        self.assertContains(self._login(), 'Too many failed sign-in attempts')
+
+    def test_signing_in_resets_the_count(self):
+        self._fail(4)
+        self._login()
+        self.client.logout()
+        self._fail(5)
+
+
+class IdleTimeoutTests(LocalRatesMixin, TestCase):
+
+    def test_browsing_extends_the_session_but_the_badge_poll_does_not(self):
+        user = User.objects.create_user('alice', 'alice@example.com', STRONG_PASSWORD)
+        self.client.force_login(user)
+        soon = timezone.now() + timedelta(hours=1)
+        Session.objects.update(expire_date=soon)
+
+        response = self.client.get(reverse('notification_count'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('sessionid', response.cookies)
+        self.assertEqual(Session.objects.get().expire_date, soon)
+
+        response = self.client.get(reverse('dashboard'))
+        self.assertIn('sessionid', response.cookies)
+        self.assertGreater(Session.objects.get().expire_date, soon)
 
 
 class SignInIdentifierTests(LocalRatesMixin, TestCase):

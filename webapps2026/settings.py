@@ -65,6 +65,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'webapps2026.middleware.sliding_session',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -171,11 +172,28 @@ CSRF_COOKIE_SAMESITE = 'Lax'
 # that can move money — on a shared or lost machine it is two weeks of access.
 # Twelve hours covers a working day without a re-login mid-task.
 #
-# SESSION_SAVE_EVERY_REQUEST makes this idle timeout rather than an absolute
-# one: the cookie's expiry is pushed forward on each request, so an active
-# session is not cut off at the twelve-hour mark.
+# webapps2026.middleware.sliding_session makes this an idle timeout rather than
+# an absolute one: the cookie's expiry is pushed forward on each request, so an
+# active session is not cut off at the twelve-hour mark.
 SESSION_COOKIE_AGE = 12 * 60 * 60
-SESSION_SAVE_EVERY_REQUEST = True
+
+# Where the sign-in throttle reads the visitor's address. On Render, REMOTE_ADDR
+# is the proxy, and Cloudflare sets this header itself, so a visitor cannot forge
+# it as they can X-Forwarded-For. Elsewhere anyone could send it, so it is ignored.
+CLIENT_IP_HEADER = (
+    'HTTP_CF_CONNECTING_IP' if os.environ.get('RENDER_EXTERNAL_HOSTNAME') else 'REMOTE_ADDR'
+)
+
+# Holds the failed sign-in counts (see register.forms.LoginForm). The default
+# limit of 300 entries would let an attacker evict a count with junk usernames.
+# shortcut: counts are per process and lost on restart, use a shared cache such
+# as Redis when running more than one worker.
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'OPTIONS': {'MAX_ENTRIES': 100_000},
+    }
+}
 
 # runserver_plus terminates TLS itself, so redirecting would loop in development.
 SECURE_SSL_REDIRECT = USE_HTTPS and not DEBUG
@@ -206,9 +224,10 @@ CONVERSION_SERVICE_URL = os.environ.get(
 )
 CONVERSION_SERVICE_TIMEOUT = float(os.environ.get('DJANGO_CONVERSION_TIMEOUT', '3'))
 
-# Off by default because the development server uses a self-signed certificate.
-# Turn on once the service is behind a certificate the client can verify.
-CONVERSION_SERVICE_VERIFY_TLS = _env_flag('DJANGO_CONVERSION_VERIFY_TLS', False)
+# Off only in development, where the server uses a self-signed certificate. The
+# response sets how much money moves, so elsewhere it must come from a verified
+# host; if verification fails, the client logs it and uses the local rates.
+CONVERSION_SERVICE_VERIFY_TLS = _env_flag('DJANGO_CONVERSION_VERIFY_TLS', not DEBUG)
 
 #: Amount credited to a new member account, converted into their currency.
 INITIAL_BALANCE_GBP = os.environ.get('DJANGO_INITIAL_BALANCE_GBP', '500.00')

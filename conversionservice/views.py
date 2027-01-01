@@ -22,7 +22,8 @@ RATE_PRECISION = Decimal('0.000001')
 def conversion_view(request, currency1, currency2, amount):
     """
     REST endpoint: GET /webapps2026/conversion/{currency1}/{currency2}/{amount}
-    Returns the conversion rate and converted amount as JSON.
+    Returns the conversion rate and converted amount as JSON. The amount is
+    rounded down, or up with ?rounding=up.
 
     Monetary values are serialised as strings rather than JSON numbers, so that
     clients decoding them cannot silently turn an exact decimal amount into a
@@ -38,7 +39,9 @@ def conversion_view(request, currency1, currency2, amount):
         )
 
     try:
-        converted_amount = convert(currency1, currency2, amount)
+        converted_amount = convert(
+            currency1, currency2, amount, round_up=request.GET.get('rounding') == 'up'
+        )
     except UnsupportedCurrency as exc:
         return JsonResponse({'error': str(exc)}, status=400)
     except ValueError:
