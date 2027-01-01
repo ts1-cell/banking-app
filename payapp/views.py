@@ -3,6 +3,7 @@ import logging
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.core.paginator import Paginator
 from django.db import DatabaseError, transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -15,6 +16,8 @@ from payapp.models import Notification, PaymentRequest, Transaction
 from register.models import UserProfile, get_or_create_profile
 
 logger = logging.getLogger(__name__)
+
+PAGE_SIZE = 25
 
 
 class InsufficientFunds(Exception):
@@ -29,12 +32,22 @@ class RequestAlreadySettled(Exception):
     """The payment request was accepted or rejected by a concurrent submit."""
 
 
-def _transactions_context(user):
+def _page(request, queryset, param):
+    """The page of `queryset` that the `param` query parameter asks for."""
+    page = Paginator(queryset, PAGE_SIZE).get_page(request.GET.get(param))
+    page.param = param  # _pagination.html builds its links from this
+    return page
+
+
+def _transactions_context(request):
     """Everything the transactions page renders, for reuse on error paths."""
+    user = request.user
     currency = user.profile.currency
-    requests_received = list(
+    requests_received = _page(
+        request,
         PaymentRequest.objects.filter(requestee=user)
-        .select_related('requester').order_by('-timestamp')
+        .select_related('requester').order_by('-timestamp', '-pk'),
+        'payment_requests_received',
     )
     for pay_request in requests_received:
         # shortcut: an estimate from the local table, to avoid an HTTP call per
@@ -44,12 +57,24 @@ def _transactions_context(user):
         )
     return {
         'currency': currency,
-        'sent': Transaction.objects.filter(sender=user)
-            .select_related('receiver').order_by('-timestamp'),
-        'received': Transaction.objects.filter(receiver=user)
-            .select_related('sender').order_by('-timestamp'),
-        'payment_requests_sent': PaymentRequest.objects.filter(requester=user)
-            .select_related('requestee').order_by('-timestamp'),
+        'sent': _page(
+            request,
+            Transaction.objects.filter(sender=user)
+            .select_related('receiver').order_by('-timestamp', '-pk'),
+            'sent',
+        ),
+        'received': _page(
+            request,
+            Transaction.objects.filter(receiver=user)
+            .select_related('sender').order_by('-timestamp', '-pk'),
+            'received',
+        ),
+        'payment_requests_sent': _page(
+            request,
+            PaymentRequest.objects.filter(requester=user)
+            .select_related('requestee').order_by('-timestamp', '-pk'),
+            'payment_requests_sent',
+        ),
         'payment_requests_received': requests_received,
     }
 
@@ -229,7 +254,7 @@ def request_payment_view(request):
 def transactions_view(request):
     if get_or_create_profile(request.user).is_admin:
         return redirect('admin_dashboard')
-    return render(request, 'payapp/transactions.html', _transactions_context(request.user))
+    return render(request, 'payapp/transactions.html', _transactions_context(request))
 
 
 @login_required
@@ -239,10 +264,10 @@ def notifications_view(request):
 
     # Read notifications stay in the list — marking one as read only changes
     # how it is styled, it does not remove it.
-    notifications = Notification.objects.filter(user=request.user).order_by('-timestamp')
+    notifications = Notification.objects.filter(user=request.user).order_by('-timestamp', '-pk')
 
     return render(request, 'payapp/notifications.html', {
-        'notifications': notifications,
+        'notifications': _page(request, notifications, 'notifications'),
         'unread_count': notifications.filter(is_read=False).count(),
     })
 
@@ -422,7 +447,11 @@ def admin_dashboard_view(request):
         return redirect('dashboard')
 
     return render(request, 'admin/dashboard.html', {
-        'users': UserProfile.objects.select_related('user').filter(is_admin=False),
+        'users': _page(
+            request,
+            UserProfile.objects.select_related('user').filter(is_admin=False).order_by('pk'),
+            'users',
+        ),
         'total_transactions': Transaction.objects.count(),
         'admin_count': UserProfile.objects.filter(is_admin=True).count(),
     })
@@ -434,8 +463,12 @@ def admin_transactions_view(request):
         return redirect('dashboard')
 
     return render(request, 'admin/transactions.html', {
-        'transactions': Transaction.objects.select_related('sender', 'receiver')
-            .order_by('-timestamp'),
+        'transactions': _page(
+            request,
+            Transaction.objects.select_related('sender', 'receiver')
+            .order_by('-timestamp', '-pk'),
+            'transactions',
+        ),
     })
 
 
@@ -445,5 +478,7 @@ def admin_users_view(request):
         return redirect('dashboard')
 
     return render(request, 'admin/users.html', {
-        'users': UserProfile.objects.select_related('user').all(),
+        'users': _page(
+            request, UserProfile.objects.select_related('user').order_by('pk'), 'users'
+        ),
     })
