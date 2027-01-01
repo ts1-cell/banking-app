@@ -22,13 +22,13 @@
     {% endif %}
 
     <!-- Sent Payments -->
-    <div class="transaction-card card shadow-sm mb-4">
+    <div id="sent" class="transaction-card card shadow-sm mb-4">
         <div class="card-body p-0">
             <div class="p-4 section-head section-head--sent">
                 <div class="d-flex align-items-center mb-3">
                     <div class="icon-circle icon-sent"><i class="bi bi-send-fill fs-5"></i></div>
                     <h6 class="mb-0 fw-bold section-head-title">Sent Payments</h6>
-                    <span class="badge bg-light text-dark ms-3 rounded-pill">{{ sent|length }}</span>
+                    <span class="badge bg-light text-dark ms-3 rounded-pill">{{ sent.paginator.count }}</span>
                 </div>
             </div>
             {% if sent %}
@@ -52,6 +52,7 @@
                     </tbody>
                 </table>
             </div>
+            {% include "_pagination.html" with page=sent label="Sent payments" only %}
             {% else %}
             <div class="empty-state"><i class="bi bi-send-slash"></i><p class="text-muted mb-0">No sent payments yet</p><small class="text-muted">Your outgoing payments will appear here</small></div>
             {% endif %}
@@ -59,13 +60,13 @@
     </div>
 
     <!-- Received Payments -->
-    <div class="transaction-card card shadow-sm mb-4">
+    <div id="received" class="transaction-card card shadow-sm mb-4">
         <div class="card-body p-0">
             <div class="p-4 section-head section-head--received">
                 <div class="d-flex align-items-center mb-3">
                     <div class="icon-circle icon-received"><i class="bi bi-arrow-down-circle-fill fs-5"></i></div>
                     <h6 class="mb-0 fw-bold section-head-title">Received Payments</h6>
-                    <span class="badge bg-light text-dark ms-3 rounded-pill">{{ received|length }}</span>
+                    <span class="badge bg-light text-dark ms-3 rounded-pill">{{ received.paginator.count }}</span>
                 </div>
             </div>
             {% if received %}
@@ -87,6 +88,7 @@
                     </tbody>
                 </table>
             </div>
+            {% include "_pagination.html" with page=received label="Received payments" only %}
             {% else %}
             <div class="empty-state"><i class="bi bi-inbox"></i><p class="text-muted mb-0">No received payments yet</p><small class="text-muted">Incoming payments will show up here</small></div>
             {% endif %}
@@ -94,13 +96,13 @@
     </div>
 
     <!-- Requests Received -->
-    <div class="transaction-card card shadow-sm mb-4">
+    <div id="payment_requests_received" class="transaction-card card shadow-sm mb-4">
         <div class="card-body p-0">
             <div class="p-4 section-head section-head--req-in">
                 <div class="d-flex align-items-center mb-3">
                     <div class="icon-circle icon-request-received"><i class="bi bi-bell-fill fs-5"></i></div>
                     <h6 class="mb-0 fw-bold section-head-title">Payment Requests Received</h6>
-                    <span class="badge bg-light text-dark ms-3 rounded-pill">{{ payment_requests_received|length }}</span>
+                    <span class="badge bg-light text-dark ms-3 rounded-pill">{{ payment_requests_received.paginator.count }}</span>
                 </div>
             </div>
             {% if payment_requests_received %}
@@ -117,7 +119,9 @@
                         {% for r in payment_requests_received %}
                         <tr>
                             <td><div class="d-flex align-items-center"><div class="rounded-circle bg-light p-2 me-2" style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;"><i class="bi bi-person-circle text-secondary"></i></div><span class="fw-semibold">{{ r.requester.get_full_name|default:r.requester.username }}</span></div></td>
-                            <td class="fw-bold">{{ r.amount }} {{ r.currency }}</td>
+                            <td class="fw-bold">{{ r.amount }} {{ r.currency }}
+                                {% if r.status == 'PENDING' and r.currency != currency %}<div class="text-muted small fw-normal">You pay about {{ r.payer_cost }} {{ currency }}</div>{% endif %}
+                            </td>
                             <td>
                                 {% if r.status == 'PENDING' %}<span class="badge-modern badge-pending"><i class="bi bi-hourglass-split me-1"></i>Pending</span>
                                 {% elif r.status == 'ACCEPTED' %}<span class="badge-modern badge-accepted"><i class="bi bi-check-circle me-1"></i>Accepted</span>
@@ -138,6 +142,7 @@
                     </tbody>
                 </table>
             </div>
+            {% include "_pagination.html" with page=payment_requests_received label="Requests received" only %}
             {% else %}
             <div class="empty-state"><i class="bi bi-bell-slash"></i><p class="text-muted mb-0">No payment requests received</p></div>
             {% endif %}
@@ -145,13 +150,13 @@
     </div>
 
     <!-- Requests Sent -->
-    <div class="transaction-card card shadow-sm mb-4">
+    <div id="payment_requests_sent" class="transaction-card card shadow-sm mb-4">
         <div class="card-body p-0">
             <div class="p-4 section-head section-head--req-out">
                 <div class="d-flex align-items-center mb-3">
                     <div class="icon-circle icon-request-sent"><i class="bi bi-arrow-up-circle-fill fs-5"></i></div>
                     <h6 class="mb-0 fw-bold section-head-title">Payment Requests Sent</h6>
-                    <span class="badge bg-light text-dark ms-3 rounded-pill">{{ payment_requests_sent|length }}</span>
+                    <span class="badge bg-light text-dark ms-3 rounded-pill">{{ payment_requests_sent.paginator.count }}</span>
                 </div>
             </div>
             {% if payment_requests_sent %}
@@ -179,6 +184,7 @@
                     </tbody>
                 </table>
             </div>
+            {% include "_pagination.html" with page=payment_requests_sent label="Requests sent" only %}
             {% else %}
             <div class="empty-state"><i class="bi bi-arrow-up-circle"></i><p class="text-muted mb-0">No payment requests sent</p></div>
             {% endif %}

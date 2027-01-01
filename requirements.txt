@@ -7,7 +7,7 @@
 # to the patch version would go stale and miss security fixes just as quietly.
 # crispy-bootstrap5 uses calendar versioning, hence the year-shaped bound.
 
-Django>=4.2,<5.0
+Django>=5.2,<5.3
 python-dotenv>=1.0,<2.0
 django-crispy-forms>=2.0,<3.0
 crispy-bootstrap5>=0.7,<2027.0
