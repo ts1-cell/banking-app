@@ -1,9 +1,11 @@
 # Banking App — Peer-to-Peer Payments
 
-[![CI](https://github.com/Tabish-1/banking-app/actions/workflows/ci.yml/badge.svg)](https://github.com/Tabish-1/banking-app/actions/workflows/ci.yml)
+[![CI](https://github.com/ts1-cell/banking-app/actions/workflows/ci.yml/badge.svg)](https://github.com/ts1-cell/banking-app/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/)
-[![Django 4.2](https://img.shields.io/badge/django-4.2-092E20)](https://www.djangoproject.com/)
+[![Django 5.2](https://img.shields.io/badge/django-5.2-092E20)](https://www.djangoproject.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**[Try the live demo](https://banking-app-ztm7.onrender.com)**. No installation needed. The money is not real, so sign up with made-up details and a password you use nowhere else. The server sleeps when idle, and the first page can take about a minute.
 
 A Django web application for sending and requesting money between users, with automatic currency conversion across GBP, USD and EUR handled by an internal REST service.
 
@@ -35,8 +37,8 @@ Administrators get a separate view over every user, balance and transaction. The
 
 ## Tech Stack
 
-- Python / Django 4.2
-- SQLite (development database)
+- Python / Django 5.2
+- SQLite for local development, PostgreSQL when deployed
 - Bootstrap 5 via django-crispy-forms
 - HTTPS via django-extensions / Werkzeug + self-signed certificate
 - GitHub Actions for CI
@@ -66,7 +68,7 @@ The `webapps2026` package name and the `/webapps2026/` URL prefix are kept from 
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/Tabish-1/banking-app.git
+git clone https://github.com/ts1-cell/banking-app.git
 cd banking-app
 
 python3 -m venv venv
@@ -82,7 +84,7 @@ python manage.py migrate
 ### Windows (PowerShell)
 
 ```powershell
-git clone https://github.com/Tabish-1/banking-app.git
+git clone https://github.com/ts1-cell/banking-app.git
 cd banking-app
 
 python -m venv venv
@@ -248,6 +250,14 @@ A few decisions that are easy to get wrong in an application that moves money.
 
 **Network calls never happen while holding a lock.** Currency conversion is resolved before the transaction opens. Calling out over HTTP with rows locked would hold them for the duration of a network round trip.
 
+**Configuration is production-safe by default.** `DEBUG` is off and `DJANGO_SECRET_KEY` is required unless it is explicitly enabled, so a misconfigured deployment fails at startup rather than quietly serving tracebacks. The development entrypoint opts into debug mode itself.
+
+**Themeable colours are named for their role, not their value.** `static/css/style.css` separates brand *primitives* (`--indigo-600`, which is the same purple in any theme) from *roles* (`--surface-raised`, `--text-secondary`), and only the roles are overridden for dark mode. A name like `--text-dark` cannot survive a theme flip — it reads as a contradiction the moment the text is light — so those older names are kept as aliases pointing at roles, and new rules use the roles directly.
+
+The theme is applied by a small inline script in `<head>`, before the stylesheet loads. Anything later — an external file, or a script after the `<link>` — means a dark-mode user watches a white page for the length of that request. With no stored preference the operating system decides, and an open tab follows the OS if it changes; pressing the toggle stores an explicit choice that wins from then on.
+
+`test_theme.py` asserts that the light and dark role sets match in both directions, and that every dark text/surface pairing the templates produce clears WCAG AA. Both failures are otherwise invisible during development: a role missing its dark value just inherits the light one, and a foreground that is too dim looks acceptable at full screen brightness.
+
 ## Deployment
 
 ### Render
@@ -266,17 +276,9 @@ This project is configured for one-click deployment to Render using a blueprint.
 
 If existing accounts share an email address, the migration stops the build and names them. Give each its own email, then deploy again.
 
-The free Postgres tier deletes the database after 90 days of inactivity. Upgrade to a paid plan for persistent storage.
+On the free plan, Render [expires a Postgres database 30 days after creation](https://render.com/docs/free#30-day-limit) and deletes it 14 days later. Use a paid plan for persistent storage.
 
 Static files are served by WhiteNoise. The conversion service calls the deployment URL (set automatically via `RENDER_EXTERNAL_URL`).
-
-**Configuration is production-safe by default.** `DEBUG` is off and `DJANGO_SECRET_KEY` is required unless it is explicitly enabled, so a misconfigured deployment fails at startup rather than quietly serving tracebacks. The development entrypoint opts into debug mode itself.
-
-**Themeable colours are named for their role, not their value.** `static/css/style.css` separates brand *primitives* (`--indigo-600`, which is the same purple in any theme) from *roles* (`--surface-raised`, `--text-secondary`), and only the roles are overridden for dark mode. A name like `--text-dark` cannot survive a theme flip — it reads as a contradiction the moment the text is light — so those older names are kept as aliases pointing at roles, and new rules use the roles directly.
-
-The theme is applied by a small inline script in `<head>`, before the stylesheet loads. Anything later — an external file, or a script after the `<link>` — means a dark-mode user watches a white page for the length of that request. With no stored preference the operating system decides, and an open tab follows the OS if it changes; pressing the toggle stores an explicit choice that wins from then on.
-
-`test_theme.py` asserts that the light and dark role sets match in both directions, and that every dark text/surface pairing the templates produce clears WCAG AA. Both failures are otherwise invisible during development: a role missing its dark value just inherits the light one, and a foreground that is too dim looks acceptable at full screen brightness.
 
 ## Security Notes
 
