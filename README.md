@@ -7,7 +7,7 @@
 
 A Django web application for sending and requesting money between users, with automatic currency conversion across GBP, USD and EUR handled by an internal REST service.
 
-Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 76 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
+Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 107 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
 
 ![The member dashboard, showing an available balance and recent activity](docs/dashboard.png)
 
@@ -154,7 +154,7 @@ Django superusers created with `createsuperuser` are also granted the in-app adm
 python manage.py test
 ```
 
-102 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, admin access control, the `create_admin` command, the shared username/email namespace, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
+107 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, admin access control, the `create_admin` command, the shared username/email namespace, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
 
 ### Continuous integration
 
@@ -220,7 +220,7 @@ Set these in `.env` (copy `.env.example` to get started) or as real environment 
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | Comma-separated list of permitted hosts. |
 | `DJANGO_USE_HTTPS` | `True` | Marks session and CSRF cookies secure. Set to `False` if you serve over plain HTTP, otherwise login will not work. |
 | `DJANGO_CONVERSION_SERVICE_URL` | `https://localhost:8000/webapps2026/conversion` | Base URL of the conversion service. |
-| `DJANGO_CONVERSION_VERIFY_TLS` | `False` | Verify the conversion service's certificate. Off by default because development uses a self-signed cert; turn on in production. |
+| `DJANGO_CONVERSION_VERIFY_TLS` | `True` unless `DJANGO_DEBUG=True` | Verify the conversion service's certificate. Off in development because it uses a self-signed cert. |
 | `DJANGO_CONVERSION_TIMEOUT` | `3` | Conversion request timeout, in seconds. |
 | `DJANGO_INITIAL_BALANCE_GBP` | `500.00` | Starting balance for a new member, converted into their chosen currency. |
 | `DJANGO_ADMIN_PASSWORD` | — | Read by `manage.py create_admin` so the password never appears in shell history. |
@@ -256,7 +256,8 @@ The theme is applied by a small inline script in `<head>`, before the stylesheet
 This is a demonstration project, not a production payment system. Things worth knowing if you run or extend it:
 
 - **SQLite** is fine for a demo but serialises all writes. Balance updates use `select_for_update()`, which SQLite ignores; move to PostgreSQL for the locking to be real under concurrency.
-- **Certificate verification** for the conversion service is disabled by default, because the development server presents a self-signed certificate. Set `DJANGO_CONVERSION_VERIFY_TLS=True` behind a real certificate.
+- **Certificate verification** for the conversion service is disabled in debug mode, because the development server presents a self-signed certificate. Everywhere else it is on, and a service whose certificate fails is ignored in favour of the local rates.
+- **Users with payments cannot be deleted**, because that would erase the other party's history too. Set `is_active=False` instead.
 - **Exchange rates are hard-coded** in `conversionservice/rates.py`. Swap that module for a rate provider to make them live.
 - Debug mode, allowed hosts, and cookie security are all environment-driven and default to the safe setting.
 - **Usernames and email addresses share one namespace.** Sign-in accepts either, so a username identical to somebody else's email would make that address match two accounts. The backend refuses to guess between them, which means the collision locks the real owner out of email sign-in — so both sign-up forms and `create_admin` reject a value already in use as the other kind of identifier. If you add another account-creation path, it has to enforce the same rule.

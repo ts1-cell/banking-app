@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.contrib.auth.models import User
+from django.db.models import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -98,6 +99,33 @@ class SendPaymentTests(LocalRatesMixin, TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Transaction.objects.exists())
+
+    def test_rejects_recipients_who_could_not_use_the_money(self):
+        make_member('boss', is_admin=True)
+        User.objects.create_superuser('root', 'root@example.com', STRONG_PASSWORD)  # no profile yet
+        User.objects.filter(pk=self.bob.pk).update(is_active=False)
+
+        for name in ('boss', 'root', 'bob'):
+            for url, field in (('send_payment', 'receiver_email'),
+                               ('request_payment', 'requestee_email')):
+                with self.subTest(name=name, url=url):
+                    response = self.client.post(
+                        reverse(url), {field: f'{name}@example.com', 'amount': '10.00'}
+                    )
+                    self.assertContains(response, 'No user found with this email.')
+
+        self.assertFalse(Transaction.objects.exists())
+        self.assertFalse(PaymentRequest.objects.exists())
+
+    def test_a_user_with_payments_cannot_be_deleted(self):
+        self.client.post(
+            reverse('send_payment'), {'receiver_email': 'bob@example.com', 'amount': '10.00'}
+        )
+
+        for user in (self.alice, self.bob):
+            with self.assertRaises(ProtectedError):
+                user.delete()
+        self.assertEqual(Transaction.objects.count(), 1)
 
     def test_recipient_email_is_matched_case_insensitively(self):
         response = self.client.post(
@@ -259,6 +287,28 @@ class PaymentRequestTests(LocalRatesMixin, TestCase):
 
         # Bob pays 100 GBP so that Alice receives the 127 USD she asked for.
         self.assertEqual(self.balances(), (Decimal('627.00'), Decimal('400.00')))
+
+    def test_the_payer_sees_the_cost_in_their_own_currency(self):
+        PaymentRequest.objects.filter(pk=self.request.pk).update(currency='USD')
+
+        response = self.client.get(reverse('transactions'))
+
+        self.assertContains(response, '100.00 USD')
+        self.assertContains(response, 'You pay about 78.74 GBP')
+
+    def test_cannot_accept_for_a_requester_who_could_not_use_the_money(self):
+        for model, pk, change in (
+            (User, {'pk': self.alice.pk}, {'is_active': False}),
+            (UserProfile, {'user': self.alice}, {'is_admin': True}),
+        ):
+            with self.subTest(change):
+                User.objects.filter(pk=self.alice.pk).update(is_active=True)
+                model.objects.filter(**pk).update(**change)
+
+                response = self.client.post(self.url(), {'action': 'accept'}, follow=True)
+
+                self.assertContains(response, 'can no longer receive payments')
+                self.assertEqual(self.balances(), (Decimal('500.00'), Decimal('500.00')))
 
     def test_rejecting_moves_no_money(self):
         response = self.client.post(self.url(), {'action': 'reject'})

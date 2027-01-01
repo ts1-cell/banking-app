@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from conversionservice.client import convert
+from conversionservice.rates import convert as convert_locally
 from payapp.forms import RequestPaymentForm, SendPaymentForm
 from payapp.models import Notification, PaymentRequest, Transaction
 from register.models import UserProfile, get_or_create_profile
@@ -26,15 +27,26 @@ class RequestAlreadySettled(Exception):
 
 def _transactions_context(user):
     """Everything the transactions page renders, for reuse on error paths."""
+    currency = user.profile.currency
+    requests_received = list(
+        PaymentRequest.objects.filter(requestee=user)
+        .select_related('requester').order_by('-timestamp')
+    )
+    for pay_request in requests_received:
+        # shortcut: an estimate from the local table, to avoid an HTTP call per
+        # row; quote through the client if the service's rates ever differ.
+        pay_request.payer_cost = convert_locally(
+            pay_request.currency, currency, pay_request.amount
+        )
     return {
+        'currency': currency,
         'sent': Transaction.objects.filter(sender=user)
             .select_related('receiver').order_by('-timestamp'),
         'received': Transaction.objects.filter(receiver=user)
             .select_related('sender').order_by('-timestamp'),
         'payment_requests_sent': PaymentRequest.objects.filter(requester=user)
             .select_related('requestee').order_by('-timestamp'),
-        'payment_requests_received': PaymentRequest.objects.filter(requestee=user)
-            .select_related('requester').order_by('-timestamp'),
+        'payment_requests_received': requests_received,
     }
 
 
@@ -130,7 +142,9 @@ def send_payment_view(request):
 
     if request.method == 'POST' and form.is_valid():
         cd = form.cleaned_data
-        receiver = User.objects.filter(email__iexact=cd['receiver_email']).first()
+        receiver = User.objects.filter(
+            email__iexact=cd['receiver_email'], is_active=True
+        ).first()
 
         if receiver is None:
             error = 'No account found with that email address. Please check and try again.'
@@ -177,7 +191,9 @@ def request_payment_view(request):
 
     if request.method == 'POST' and form.is_valid():
         cd = form.cleaned_data
-        requestee = User.objects.filter(email__iexact=cd['requestee_email']).first()
+        requestee = User.objects.filter(
+            email__iexact=cd['requestee_email'], is_active=True
+        ).first()
 
         if requestee is None:
             error = 'No account found with that email address. Please check and try again.'
@@ -352,6 +368,9 @@ def handle_payment_request_view(request, pk):
         return redirect('transactions')
 
     payee_profile = get_or_create_profile(pay_request.requester)
+    if payee_profile.is_admin or not pay_request.requester.is_active:
+        messages.error(request, 'That account can no longer receive payments.')
+        return redirect('transactions')
 
     # Converted outside the transaction — see the note in send_payment_view.
     debit = convert(pay_request.currency, payer_profile.currency, pay_request.amount)

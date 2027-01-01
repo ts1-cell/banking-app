@@ -177,9 +177,10 @@ CONVERSION_SERVICE_URL = os.environ.get(
 )
 CONVERSION_SERVICE_TIMEOUT = float(os.environ.get('DJANGO_CONVERSION_TIMEOUT', '3'))
 
-# Off by default because the development server uses a self-signed certificate.
-# Turn on once the service is behind a certificate the client can verify.
-CONVERSION_SERVICE_VERIFY_TLS = _env_flag('DJANGO_CONVERSION_VERIFY_TLS', False)
+# Off only in development, where the server uses a self-signed certificate. The
+# response sets how much money moves, so elsewhere it must come from a verified
+# host; if verification fails, the client logs it and uses the local rates.
+CONVERSION_SERVICE_VERIFY_TLS = _env_flag('DJANGO_CONVERSION_VERIFY_TLS', not DEBUG)
 
 #: Amount credited to a new member account, converted into their currency.
 INITIAL_BALANCE_GBP = os.environ.get('DJANGO_INITIAL_BALANCE_GBP', '500.00')
