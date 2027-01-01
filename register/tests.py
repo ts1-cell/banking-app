@@ -11,7 +11,7 @@ from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError, connection, transaction
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -249,6 +249,21 @@ class SignInThrottleTests(LocalRatesMixin, TestCase):
         self.assertRedirects(self._login('bob'), reverse('dashboard'))
         self.client.logout()
         self.assertRedirects(self._login(REMOTE_ADDR='10.0.0.9'), reverse('dashboard'))
+
+    @override_settings(CLIENT_IP_HEADER='HTTP_CF_CONNECTING_IP')
+    def test_visitors_behind_the_render_proxy_are_told_apart(self):
+        for _ in range(5):
+            self._login(password='wrong', HTTP_CF_CONNECTING_IP='203.0.113.1')
+
+        blocked = self._login(HTTP_CF_CONNECTING_IP='203.0.113.1')
+        self.assertContains(blocked, 'Too many failed sign-in attempts')
+        owner = self._login(HTTP_CF_CONNECTING_IP='203.0.113.2')
+        self.assertRedirects(owner, reverse('dashboard'))
+
+    def test_the_proxy_header_is_ignored_elsewhere(self):
+        for n in range(5):
+            self._login(password='wrong', HTTP_CF_CONNECTING_IP=f'203.0.113.{n}')
+        self.assertContains(self._login(), 'Too many failed sign-in attempts')
 
     def test_signing_in_resets_the_count(self):
         self._fail(4)
@@ -539,3 +554,28 @@ class CreateAdminCommandTests(TestCase):
         self._run(username='holder@example.com', email='someone@example.com')
         with self.assertRaises(CommandError):
             self._run(username='second', email='HOLDER@example.com')
+
+    # --skip-if-exists exists for redeploys: the Render build script runs this
+    # command on every deploy, and a duplicate must not fail the build.
+
+    def test_skip_if_exists_tolerates_a_duplicate_username(self):
+        self._run()
+        self._run(skip_if_exists=True)  # must not raise
+        self.assertEqual(User.objects.filter(username='root').count(), 1)
+
+    def test_skip_if_exists_tolerates_a_duplicate_email(self):
+        self._run()
+        self._run(username='other', skip_if_exists=True)
+        self.assertFalse(User.objects.filter(username='other').exists())
+
+    def test_skip_if_exists_tolerates_a_cross_namespace_collision(self):
+        self._run()
+        self._run(username='ROOT@example.com', email='second@example.com',
+                  skip_if_exists=True)
+        self._run(username='holder@example.com', email='someone@example.com')
+        self._run(username='second', email='HOLDER@example.com', skip_if_exists=True)
+        self.assertFalse(User.objects.filter(username='second').exists())
+
+    def test_skip_if_exists_still_creates_a_missing_admin(self):
+        self._run(skip_if_exists=True)
+        self.assertTrue(UserProfile.objects.get(user__username='root').is_admin)

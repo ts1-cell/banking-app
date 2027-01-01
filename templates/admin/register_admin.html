@@ -54,9 +54,12 @@
 
 <style>
 .info-icon { width:64px; height:64px; display:flex; align-items:center; justify-content:center; }
-.info-list li { padding: 6px 0; font-size: 0.9rem; border-bottom: 1px solid #f0f0f0; }
+/* Tokens rather than literals: a hardcoded #fff here stayed white in dark mode
+   while the card behind it went dark, and the divider stayed a light hairline.
+   Both roles flip with the theme — see ROLES in static/css/style.css. */
+.info-list li { padding: 6px 0; font-size: 0.9rem; border-bottom: 1px solid var(--border-subtle); }
 .info-list li:last-child { border-bottom: none; }
-.info-panel { background: linear-gradient(135deg, #fff 0%, #fafafa 100%); }
+.info-panel { background: linear-gradient(135deg, var(--surface-raised) 0%, var(--wash-neutral) 100%); }
 
 /* Password toggle styling */
 .password-wrapper { position: relative; }
@@ -69,13 +72,14 @@
   background: none;
   border: none;
   padding: 0;
-  color: #888;
+  color: var(--text-tertiary);
   cursor: pointer;
   font-size: 1rem;
   line-height: 1;
   z-index: 5;
 }
-.toggle-pw:hover { color: #333; }
+/* Was #333, which on a dark field was a near-black icon on a dark ground. */
+.toggle-pw:hover { color: var(--text-primary); }
 </style>
 
 {% block extra_js %}

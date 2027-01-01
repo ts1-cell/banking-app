@@ -1,13 +1,15 @@
 # Banking App — Peer-to-Peer Payments
 
-[![CI](https://github.com/Tabish-1/banking-app/actions/workflows/ci.yml/badge.svg)](https://github.com/Tabish-1/banking-app/actions/workflows/ci.yml)
+[![CI](https://github.com/ts1-cell/banking-app/actions/workflows/ci.yml/badge.svg)](https://github.com/ts1-cell/banking-app/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/)
-[![Django 4.2](https://img.shields.io/badge/django-4.2-092E20)](https://www.djangoproject.com/)
+[![Django 5.2](https://img.shields.io/badge/django-5.2-092E20)](https://www.djangoproject.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**[Try the live demo](https://banking-app-ztm7.onrender.com)**. No installation needed. The money is not real, so sign up with made-up details and a password you use nowhere else. The server sleeps when idle, and the first page can take about a minute.
 
 A Django web application for sending and requesting money between users, with automatic currency conversion across GBP, USD and EUR handled by an internal REST service.
 
-Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 127 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
+Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 133 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
 
 ![The member dashboard, showing an available balance and recent activity](docs/dashboard.png)
 
@@ -35,8 +37,8 @@ Administrators get a separate view over every user, balance and transaction. The
 
 ## Tech Stack
 
-- Python / Django 4.2
-- SQLite (development database)
+- Python / Django 5.2
+- SQLite for local development, PostgreSQL when deployed
 - Bootstrap 5 via django-crispy-forms
 - HTTPS via django-extensions / Werkzeug + self-signed certificate
 - GitHub Actions for CI
@@ -66,7 +68,7 @@ The `webapps2026` package name and the `/webapps2026/` URL prefix are kept from 
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/Tabish-1/banking-app.git
+git clone https://github.com/ts1-cell/banking-app.git
 cd banking-app
 
 python3 -m venv venv
@@ -82,7 +84,7 @@ python manage.py migrate
 ### Windows (PowerShell)
 
 ```powershell
-git clone https://github.com/Tabish-1/banking-app.git
+git clone https://github.com/ts1-cell/banking-app.git
 cd banking-app
 
 python -m venv venv
@@ -154,7 +156,7 @@ Django superusers created with `createsuperuser` are also granted the in-app adm
 python manage.py test
 ```
 
-127 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, sign-in throttling, the idle timeout, admin access control, the `create_admin` command, the shared username/email namespace, unique emails, conversion rounding, paged lists, pinned CDN files, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
+133 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, sign-in throttling, the idle timeout, admin access control, the `create_admin` command, the shared username/email namespace, unique emails, conversion rounding, paged lists, pinned CDN files, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
 
 ### Continuous integration
 
@@ -224,6 +226,9 @@ Set these in `.env` (copy `.env.example` to get started) or as real environment 
 | `DJANGO_CONVERSION_TIMEOUT` | `3` | Conversion request timeout, in seconds. |
 | `DJANGO_INITIAL_BALANCE_GBP` | `500.00` | Starting balance for a new member, converted into their chosen currency. |
 | `DJANGO_ADMIN_PASSWORD` | — | Read by `manage.py create_admin` so the password never appears in shell history. |
+| `DATABASE_URL` | SQLite at `webapps.db` | Database connection string. Set to a `postgres://` URL to use PostgreSQL. |
+| `DJANGO_ADMIN_USERNAME` | — | With the two below, makes the deploy create the first admin account. See [Deployment](#deployment). |
+| `DJANGO_ADMIN_EMAIL` | — | Email for the admin account created at deploy time. |
 
 Generate a secret key with:
 
@@ -253,18 +258,40 @@ The theme is applied by a small inline script in `<head>`, before the stylesheet
 
 `test_theme.py` asserts that the light and dark role sets match in both directions, and that every dark text/surface pairing the templates produce clears WCAG AA. Both failures are otherwise invisible during development: a role missing its dark value just inherits the light one, and a foreground that is too dim looks acceptable at full screen brightness.
 
+## Deployment
+
+### Render
+
+This project is configured for one-click deployment to Render using a blueprint.
+
+1. Push this repository to GitHub (or GitLab, or Bitbucket).
+2. Sign in to [Render](https://render.com) and create a new **Blueprint** from your repository.
+3. Render reads `render.yaml` and provisions a web service plus a PostgreSQL database.
+4. Set these environment variables in the Render dashboard (under the web service):
+   - `DJANGO_ADMIN_USERNAME` — your admin login name
+   - `DJANGO_ADMIN_EMAIL` — your admin email
+   - `DJANGO_ADMIN_PASSWORD` — a strong password
+5. The build script runs migrations and creates the admin user automatically.
+6. Open the deployed URL. The admin account is ready to use.
+
+If existing accounts share an email address, the migration stops the build and names them. Give each its own email, then deploy again.
+
+On the free plan, Render [expires a Postgres database 30 days after creation](https://render.com/docs/free#30-day-limit) and deletes it 14 days later. Use a paid plan for persistent storage.
+
+Static files are served by WhiteNoise. The conversion service calls the deployment URL (set automatically via `RENDER_EXTERNAL_URL`).
+
 ## Security Notes
 
 This is a demonstration project, not a production payment system. Things worth knowing if you run or extend it:
 
-- **SQLite** is fine for a demo but serialises all writes. Balance updates use `select_for_update()`, which SQLite ignores; move to PostgreSQL for the locking to be real under concurrency.
+- **SQLite** is the local default and is fine for a demo, but it serialises all writes and ignores the `select_for_update()` that balance updates rely on, so the row locking is not real under concurrency. Set `DATABASE_URL` to a `postgres://` URL for the locking to mean something — the Render blueprint does this for you.
 - **Certificate verification** for the conversion service is disabled in debug mode, because the development server presents a self-signed certificate. Everywhere else it is on, and a service whose certificate fails is ignored in favour of the local rates.
 - **Users with payments cannot be deleted**, because that would erase the other party's history too. Set `is_active=False` instead.
 - **Exchange rates are hard-coded** in `conversionservice/rates.py`. Swap that module for a rate provider to make them live.
 - Debug mode, allowed hosts, and cookie security are all environment-driven and default to the safe setting.
 - **Usernames and email addresses share one namespace.** Sign-in accepts either, so a username identical to somebody else's email would make that address match two accounts. The backend refuses to guess between them, which means the collision locks the real owner out of email sign-in — so both sign-up forms and `create_admin` reject a value already in use as the other kind of identifier. If you add another account-creation path, it has to enforce the same rule. Email addresses themselves are also unique in the database, ignoring case, so two simultaneous sign-ups cannot share one.
 - **Sessions idle out after twelve hours** rather than Django's default fortnight, and the window slides on each request so an active session is not interrupted. The notification badge's background poll does not count as activity.
-- **Sign-in is throttled**: five failures for one username or email from one address block that pair for fifteen minutes. Counts live in process memory, so configure a shared cache before running several workers. The address is `REMOTE_ADDR`; behind a reverse proxy, make sure that is the visitor's address, or a stranger can lock an account for everyone.
+- **Sign-in is throttled**: five failures for one username or email from one address block that pair for fifteen minutes. Counts live in process memory, so configure a shared cache before running several workers; `render.yaml` runs one worker with eight threads for this reason. On Render the address comes from `CF-Connecting-IP`, which its Cloudflare proxy sets. Elsewhere it is `REMOTE_ADDR`; behind another reverse proxy, change `CLIENT_IP_HEADER` in settings, or a stranger can lock an account for everyone.
 
 ## Author
 

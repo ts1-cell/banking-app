@@ -37,14 +37,25 @@ class Command(BaseCommand):
             action='store_true',
             help=f'Never prompt; require the password in ${PASSWORD_ENV_VAR}.',
         )
+        parser.add_argument(
+            '--skip-if-exists',
+            action='store_true',
+            help='Exit successfully if the user already exists instead of raising an error.',
+        )
 
     def handle(self, *args, **options):
         username = options['username']
         email = options['email']
 
         if User.objects.filter(username__iexact=username).exists():
+            if options['skip_if_exists']:
+                self.stdout.write(f'User {username!r} already exists; skipping.')
+                return
             raise CommandError(f'A user named {username!r} already exists.')
         if User.objects.filter(email__iexact=email).exists():
+            if options['skip_if_exists']:
+                self.stdout.write(f'User with email {email!r} already exists; skipping.')
+                return
             raise CommandError(f'A user with the email {email!r} already exists.')
 
         # Sign-in accepts either identifier, so they share one namespace and
@@ -52,11 +63,21 @@ class Command(BaseCommand):
         # sign-up forms. A collision makes the shared value match two accounts,
         # and register.backends refuses to guess between them.
         if User.objects.filter(email__iexact=username).exists():
+            if options['skip_if_exists']:
+                self.stdout.write(
+                    f'{username!r} is already in use as another account\'s email; skipping.'
+                )
+                return
             raise CommandError(
                 f'{username!r} is already in use as another account\'s email address. '
                 'Sign-in accepts either identifier, so it must be unique across both.'
             )
         if User.objects.filter(username__iexact=email).exists():
+            if options['skip_if_exists']:
+                self.stdout.write(
+                    f'{email!r} is already in use as another account\'s username; skipping.'
+                )
+                return
             raise CommandError(
                 f'{email!r} is already in use as another account\'s username. '
                 'Sign-in accepts either identifier, so it must be unique across both.'

@@ -1,6 +1,7 @@
 import hashlib
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
@@ -134,7 +135,9 @@ class LoginForm(AuthenticationForm):
 
         # Keyed on the address too, so that a stranger cannot lock the real
         # owner out. Hashed because usernames are not safe cache keys.
-        identity = f"{self.request.META['REMOTE_ADDR']} {username.casefold()}"
+        meta = self.request.META
+        address = meta.get(settings.CLIENT_IP_HEADER) or meta['REMOTE_ADDR']
+        identity = f'{address} {username.casefold()}'
         key = 'login-failures-' + hashlib.sha256(identity.encode()).hexdigest()
 
         # Counted before the password is checked, so parallel guesses cannot
