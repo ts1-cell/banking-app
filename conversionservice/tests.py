@@ -122,6 +122,16 @@ class ConversionClientTests(SimpleTestCase):
 
             self.assertEqual(convert_via_service('GBP', 'USD', '100'), Decimal('127.00'))
 
+    def test_falls_back_when_the_amount_could_not_be_a_payment(self):
+        for bad in ('-400', 'NaN', 'Infinity'):
+            with self.subTest(bad), \
+                    patch('conversionservice.client.requests.get') as mock_get, \
+                    self.assertLogs('conversionservice.client', level='WARNING'):
+                mock_get.return_value.raise_for_status.return_value = None
+                mock_get.return_value.json.return_value = {'converted_amount': bad}
+
+                self.assertEqual(convert_via_service('GBP', 'USD', '100'), Decimal('127.00'))
+
 
 class LocalRatesMixinTests(LocalRatesMixin, SimpleTestCase):
 

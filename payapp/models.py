@@ -9,8 +9,9 @@ class Transaction(models.Model):
         ('RECEIVED', 'Received'),
     ]
 
-    sender = models.ForeignKey(User, on_delete=models.CASCADE, related_name='sent_transactions')
-    receiver = models.ForeignKey(User, on_delete=models.CASCADE, related_name='received_transactions')
+    # PROTECT: deleting one user must not erase the other's payment history.
+    sender = models.ForeignKey(User, on_delete=models.PROTECT, related_name='sent_transactions')
+    receiver = models.ForeignKey(User, on_delete=models.PROTECT, related_name='received_transactions')
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     sender_currency = models.CharField(max_length=3)
     receiver_currency = models.CharField(max_length=3)
