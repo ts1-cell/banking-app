@@ -21,6 +21,10 @@ class InsufficientFunds(Exception):
     """The payer's balance did not cover the debit at commit time."""
 
 
+class AmountTooSmall(Exception):
+    """The amount is worth less than a penny in the recipient's currency."""
+
+
 class RequestAlreadySettled(Exception):
     """The payment request was accepted or rejected by a concurrent submit."""
 
@@ -36,7 +40,7 @@ def _transactions_context(user):
         # shortcut: an estimate from the local table, to avoid an HTTP call per
         # row; quote through the client if the service's rates ever differ.
         pay_request.payer_cost = convert_locally(
-            pay_request.currency, currency, pay_request.amount
+            pay_request.currency, currency, pay_request.amount, round_up=True
         )
     return {
         'currency': currency,
@@ -160,6 +164,8 @@ def send_payment_view(request):
             converted = convert(profile.currency, receiver_profile.currency, amount)
 
             try:
+                if not converted:
+                    raise AmountTooSmall
                 _perform_transfer(
                     sender=request.user,
                     receiver=receiver,
@@ -169,6 +175,8 @@ def send_payment_view(request):
                     converted=converted,
                 )
                 return redirect('transactions')
+            except AmountTooSmall:
+                error = 'That amount is too small to convert. Please send more.'
             except InsufficientFunds:
                 error = 'Insufficient funds.'
             except DatabaseError:
@@ -373,7 +381,9 @@ def handle_payment_request_view(request, pk):
         return redirect('transactions')
 
     # Converted outside the transaction — see the note in send_payment_view.
-    debit = convert(pay_request.currency, payer_profile.currency, pay_request.amount)
+    debit = convert(
+        pay_request.currency, payer_profile.currency, pay_request.amount, round_up=True
+    )
 
     try:
         _settle_payment_request(

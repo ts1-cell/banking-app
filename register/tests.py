@@ -1,13 +1,16 @@
 from datetime import timedelta
 from decimal import Decimal
+from importlib import import_module
 from io import StringIO
 from unittest.mock import patch
 
+from django.apps import apps
 from django.contrib.auth.models import User
 from django.contrib.sessions.models import Session
 from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -164,6 +167,48 @@ class LoginTests(LocalRatesMixin, TestCase):
             reverse('login'), {'username': 'root', 'password': STRONG_PASSWORD}
         )
         self.assertRedirects(response, reverse('admin_dashboard'))
+
+
+class UniqueEmailTests(LocalRatesMixin, TestCase):
+
+    def test_the_database_refuses_a_duplicate_email(self):
+        User.objects.create_user('alice', 'alice@example.com', STRONG_PASSWORD)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.create_user('alice2', 'ALICE@example.com', STRONG_PASSWORD)
+
+    def test_accounts_without_an_email_are_still_allowed(self):
+        User.objects.create_user('one')
+        User.objects.create_user('two')
+
+    def test_losing_a_sign_up_race_shows_a_form_error(self):
+        boss = User.objects.create_user('boss', 'boss@example.com', STRONG_PASSWORD)
+        UserProfile.objects.create(user=boss, is_admin=True)
+        data = {
+            'username': 'alice', 'first_name': 'Alice', 'last_name': 'Adams',
+            'email': 'boss@example.com', 'password': STRONG_PASSWORD,
+            'password_confirm': STRONG_PASSWORD, 'currency': 'GBP',
+        }
+        # Skipping the form's check stands in for another sign-up that commits
+        # between the check and the insert.
+        with patch('register.forms.BaseAccountForm.clean_email',
+                   lambda form: form.cleaned_data['email']):
+            for url, user in (('register', None), ('admin_register', boss)):
+                with self.subTest(url):
+                    if user:
+                        self.client.force_login(user)
+                    response = self.client.post(reverse(url), data)
+                    self.assertContains(response, 'has just been taken')
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_the_migration_names_existing_duplicates(self):
+        migration = import_module('register.migrations.0002_unique_user_email')
+        with connection.cursor() as cursor:
+            cursor.execute('DROP INDEX register_unique_user_email')
+        User.objects.create_user('alice', 'alice@example.com')
+        User.objects.create_user('alice2', 'ALICE@example.com')
+
+        with self.assertRaisesMessage(RuntimeError, 'alice, alice2'):
+            migration.refuse_duplicates(apps, None)
 
 
 class SignInThrottleTests(LocalRatesMixin, TestCase):

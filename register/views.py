@@ -4,7 +4,7 @@ from django.conf import settings
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
@@ -30,20 +30,25 @@ def register_view(request):
         # call to the conversion service and must not run inside atomic().
         balance = _initial_balance(cd['currency'])
 
-        with transaction.atomic():
-            user = User.objects.create_user(
-                username=cd['username'],
-                password=cd['password'],
-                first_name=cd['first_name'],
-                last_name=cd['last_name'],
-                email=cd['email'],
-            )
-            UserProfile.objects.create(
-                user=user,
-                currency=cd['currency'],
-                balance=balance,
-                is_admin=False,
-            )
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    username=cd['username'],
+                    password=cd['password'],
+                    first_name=cd['first_name'],
+                    last_name=cd['last_name'],
+                    email=cd['email'],
+                )
+                UserProfile.objects.create(
+                    user=user,
+                    currency=cd['currency'],
+                    balance=balance,
+                    is_admin=False,
+                )
+        except IntegrityError:
+            # Another sign-up took the username or email after the form checked.
+            form.add_error('username', 'That username or email has just been taken.')
+            return render(request, 'register/register.html', {'form': form})
 
         login(request, user)
         return redirect('dashboard')
@@ -85,20 +90,25 @@ def admin_register_view(request):
     form = AdminRegistrationForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         cd = form.cleaned_data
-        with transaction.atomic():
-            user = User.objects.create_user(
-                username=cd['username'],
-                password=cd['password'],
-                first_name=cd['first_name'],
-                last_name=cd['last_name'],
-                email=cd['email'],
-            )
-            UserProfile.objects.create(
-                user=user,
-                currency='GBP',
-                balance=Decimal('0.00'),
-                is_admin=True,
-            )
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    username=cd['username'],
+                    password=cd['password'],
+                    first_name=cd['first_name'],
+                    last_name=cd['last_name'],
+                    email=cd['email'],
+                )
+                UserProfile.objects.create(
+                    user=user,
+                    currency='GBP',
+                    balance=Decimal('0.00'),
+                    is_admin=True,
+                )
+        except IntegrityError:
+            # Another sign-up took the username or email after the form checked.
+            form.add_error('username', 'That username or email has just been taken.')
+            return render(request, 'admin/register_admin.html', {'form': form})
         return redirect('admin_dashboard')
 
     return render(request, 'admin/register_admin.html', {'form': form})

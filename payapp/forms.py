@@ -9,7 +9,8 @@ from register.models import get_or_create_profile
 class _CounterpartyEmailForm(forms.Form):
     """Shared validation for the two forms that address another user by email."""
 
-    #: Guards against a request that would round to nothing after conversion.
+    #: The smallest unit. send_payment_view also refuses an amount that converts
+    #: to nothing, which depends on the currencies.
     MIN_AMOUNT = Decimal('0.01')
 
     amount = forms.DecimalField(

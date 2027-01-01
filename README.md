@@ -7,7 +7,7 @@
 
 A Django web application for sending and requesting money between users, with automatic currency conversion across GBP, USD and EUR handled by an internal REST service.
 
-Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 112 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
+Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 121 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
 
 ![The member dashboard, showing an available balance and recent activity](docs/dashboard.png)
 
@@ -154,7 +154,7 @@ Django superusers created with `createsuperuser` are also granted the in-app adm
 python manage.py test
 ```
 
-112 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, sign-in throttling, the idle timeout, admin access control, the `create_admin` command, the shared username/email namespace, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
+121 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, sign-in throttling, the idle timeout, admin access control, the `create_admin` command, the shared username/email namespace, unique emails, conversion rounding, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
 
 ### Continuous integration
 
@@ -207,7 +207,7 @@ GET /webapps2026/conversion/GBP/USD/100/
 }
 ```
 
-Supported currencies: GBP, USD, EUR. Monetary values are strings rather than JSON numbers so that clients cannot silently decode an exact decimal amount into a binary float. Rates are stored against a single base currency, so conversions round-trip exactly.
+Supported currencies: GBP, USD, EUR. Monetary values are strings rather than JSON numbers so that clients cannot silently decode an exact decimal amount into a binary float. Rates are stored against a single base currency, so the two directions always agree. Amounts are rounded down to the penny; add `?rounding=up` to round up.
 
 ## Environment Variables
 
@@ -237,7 +237,9 @@ A few decisions that are easy to get wrong in an application that moves money.
 
 **Money is never a float.** Amounts are `Decimal` from the form field to the database column. The REST endpoint serialises them as JSON strings rather than numbers, so a client decoding the response cannot silently turn an exact decimal into a binary float.
 
-**Rates derive from a single base currency.** A table of individual pairs has to be kept mutually invertible by hand, and usually isn't — quoting GBP→USD at 1.27 and USD→GBP at 0.79 destroys about 1.7% of the amount on every round trip. Rates are now stored against GBP and the reverse direction is computed, so a GBP→USD→GBP round trip returns the original amount exactly. There is a test asserting it.
+**Rates derive from a single base currency.** A table of individual pairs has to be kept mutually invertible by hand, and usually isn't — quoting GBP→USD at 1.27 and USD→GBP at 0.79 destroys about 1.7% of the amount on every round trip. Rates are now stored against GBP and the reverse direction is computed, so 500 GBP→USD→GBP returns exactly 500. There is a test asserting it.
+
+**Rounding never creates money.** Credits round down and debits round up, so no series of tiny transfers can earn a penny from the rounding. An amount worth less than a penny to the recipient is refused.
 
 **The balance check happens inside the lock.** Reading a balance, comparing it to the amount, then writing is a time-of-check/time-of-use race: two concurrent transfers can both pass the check and both commit, overdrawing the account. Both profiles are re-read with `select_for_update()` *inside* the transaction, in a single query so that two transfers touching the same pair of accounts cannot deadlock by acquiring locks in opposite orders.
 
@@ -260,7 +262,7 @@ This is a demonstration project, not a production payment system. Things worth k
 - **Users with payments cannot be deleted**, because that would erase the other party's history too. Set `is_active=False` instead.
 - **Exchange rates are hard-coded** in `conversionservice/rates.py`. Swap that module for a rate provider to make them live.
 - Debug mode, allowed hosts, and cookie security are all environment-driven and default to the safe setting.
-- **Usernames and email addresses share one namespace.** Sign-in accepts either, so a username identical to somebody else's email would make that address match two accounts. The backend refuses to guess between them, which means the collision locks the real owner out of email sign-in — so both sign-up forms and `create_admin` reject a value already in use as the other kind of identifier. If you add another account-creation path, it has to enforce the same rule.
+- **Usernames and email addresses share one namespace.** Sign-in accepts either, so a username identical to somebody else's email would make that address match two accounts. The backend refuses to guess between them, which means the collision locks the real owner out of email sign-in — so both sign-up forms and `create_admin` reject a value already in use as the other kind of identifier. If you add another account-creation path, it has to enforce the same rule. Email addresses themselves are also unique in the database, ignoring case, so two simultaneous sign-ups cannot share one.
 - **Sessions idle out after twelve hours** rather than Django's default fortnight, and the window slides on each request so an active session is not interrupted. The notification badge's background poll does not count as activity.
 - **Sign-in is throttled**: five failures for one username or email from one address block that pair for fifteen minutes. Counts live in process memory, so configure a shared cache before running several workers. The address is `REMOTE_ADDR`; behind a reverse proxy, make sure that is the visitor's address, or a stranger can lock an account for everyone.
 
