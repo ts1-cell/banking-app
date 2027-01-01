@@ -3,6 +3,8 @@ from decimal import Decimal
 from django import forms
 from django.contrib.auth.models import User
 
+from register.models import get_or_create_profile
+
 
 class _CounterpartyEmailForm(forms.Form):
     """Shared validation for the two forms that address another user by email."""
@@ -18,7 +20,9 @@ class _CounterpartyEmailForm(forms.Form):
         # Matched case-insensitively so that the lookup here and the one in the
         # view agree; addresses are not case-sensitive in practice.
         email = self.cleaned_data[field]
-        if not User.objects.filter(email__iexact=email).exists():
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        # Admins can neither spend money nor answer a request.
+        if user is None or get_or_create_profile(user).is_admin:
             raise forms.ValidationError('No user found with this email.')
         return email
 
