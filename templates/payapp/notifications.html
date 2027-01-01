@@ -43,7 +43,7 @@ here also guarantees the csrftoken cookie is set for the fallback path.
         <hr class="custom-divider">
     </div>
 
-    <div class="notif-card">
+    <div class="notif-card" id="notifications">
         {% if notifications %}
         <div id="notifList">
             {% for n in notifications %}
@@ -100,6 +100,7 @@ here also guarantees the csrftoken cookie is set for the fallback path.
             </div>
             {% endfor %}
         </div>
+        {% include "_pagination.html" with page=notifications label="Notifications" only %}
 
         {% else %}
         <div class="empty-state" style="padding:56px 20px;">
@@ -133,10 +134,12 @@ $(function () {
         setTimeout(function () { el.fadeOut(300, function () { el.remove(); }); }, 3000);
     }
 
+    // Counted by the server: unread notifications may be on other pages.
+    var unread = {{ unread_count }};
+
     function syncUnreadUI() {
-        var count = $('.notif-unread').length;
-        if (count > 0) {
-            $('#unreadNum').text(count);
+        if (unread > 0) {
+            $('#unreadNum').text(unread);
             $('#unreadBadge').show();
             $('#markAllWrap').show();
         } else {
@@ -168,6 +171,7 @@ $(function () {
             success: function (res) {
                 if (res.status === 'success') {
                     applyRead($item, id);
+                    unread -= 1;
                     syncUnreadUI();
                     showToast(res.message || 'Marked as read', 'success');
                 } else {
@@ -184,7 +188,6 @@ $(function () {
 
     $('#markAllBtn').on('click', function () {
         var $btn   = $(this);
-        var unread = $('.notif-unread').length;
         var csrf   = $('input[name="csrfmiddlewaretoken"]').first().val() || getCookie('csrftoken');
 
         if (unread === 0) { showToast('No unread notifications', 'info'); return; }
@@ -200,6 +203,7 @@ $(function () {
                     $('.notif-unread').each(function () {
                         applyRead($(this), $(this).attr('id').replace('notif-', ''));
                     });
+                    unread = 0;
                     syncUnreadUI();
                     showToast(res.message || 'All notifications marked as read', 'success');
                 } else {

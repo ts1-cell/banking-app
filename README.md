@@ -7,7 +7,7 @@
 
 A Django web application for sending and requesting money between users, with automatic currency conversion across GBP, USD and EUR handled by an internal REST service.
 
-Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 121 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
+Balances move under database row locks, money is `Decimal` end to end, and configuration is production-safe by default. 127 tests cover the transfer and settlement paths, including the ones that are supposed to fail.
 
 ![The member dashboard, showing an available balance and recent activity](docs/dashboard.png)
 
@@ -154,7 +154,7 @@ Django superusers created with `createsuperuser` are also granted the in-app adm
 python manage.py test
 ```
 
-121 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, sign-in throttling, the idle timeout, admin access control, the `create_admin` command, the shared username/email namespace, unique emails, conversion rounding, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
+127 tests covering the conversion rate table and endpoint, the transfer and payment-request flows (insufficient funds, double-settlement, cross-currency), notification ownership and unread counts, output escaping, CSRF-protected sign-out, sign-in throttling, the idle timeout, admin access control, the `create_admin` command, the shared username/email namespace, unique emails, conversion rounding, paged lists, pinned CDN files, and the theme's token parity and colour contrast. They never touch the network — the conversion client is stubbed onto its local fallback.
 
 ### Continuous integration
 

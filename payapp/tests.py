@@ -1,5 +1,7 @@
+import re
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.db.models import ProtectedError
 from django.test import TestCase
@@ -207,6 +209,20 @@ class TemplateHygieneTests(LocalRatesMixin, TestCase):
             with self.subTest(page=name):
                 self.assert_clean(name, self.client.get(reverse(name)).content.decode())
 
+    def test_cdn_files_are_pinned_by_hash(self):
+        """A tampered CDN file must not run on a page that can move money."""
+        found = 0
+        for template in (settings.BASE_DIR / 'templates').rglob('*.html'):
+            for tag in re.findall(r'<(?:script|link)[^>]*https://[^>]*>', template.read_text('utf-8')):
+                # Google serves different CSS to each browser, so it has no fixed hash.
+                if 'fonts.googleapis.com' in tag:
+                    continue
+                found += 1
+                with self.subTest(tag):
+                    self.assertRegex(tag, r'integrity="sha(256|384|512)-')
+                    self.assertIn('crossorigin="anonymous"', tag)
+        self.assertEqual(found, 6)
+
     def test_signed_out_pages_are_clean_too(self):
         self.client.logout()
         for name in ('login', 'register'):
@@ -382,6 +398,82 @@ class PaymentRequestTests(LocalRatesMixin, TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(PaymentRequest.objects.count(), 1)  # only the one from setUp
+
+
+class PaginationTests(LocalRatesMixin, TestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.alice = make_member('alice')
+        self.bob = make_member('bob')
+        self.boss = make_member('boss', is_admin=True)
+
+    def pay(self, sender, receiver, times):
+        Transaction.objects.bulk_create(
+            Transaction(sender=sender, receiver=receiver, amount=n + 1, converted_amount=n + 1,
+                        sender_currency='GBP', receiver_currency='GBP')
+            for n in range(times)
+        )
+
+    def test_each_list_on_the_transactions_page_has_its_own_pages(self):
+        self.pay(self.alice, self.bob, 30)
+        self.pay(self.bob, self.alice, 30)
+        self.client.force_login(self.alice)
+        url = reverse('transactions')
+
+        first = self.client.get(url)
+        self.assertContains(first, '?sent=2#sent')
+        self.assertContains(first, '?received=2#received')
+        self.assertContains(first, '>30</span>', count=2)  # totals, not page sizes
+
+        second = self.client.get(url, {'sent': 2})
+        self.assertEqual(len(second.context['sent']), 5)
+        self.assertEqual(len(second.context['received']), 25)
+        shown = {t.pk for t in first.context['sent']} | {t.pk for t in second.context['sent']}
+        self.assertEqual(len(shown), 30)
+
+    def test_short_lists_have_no_page_links(self):
+        self.pay(self.alice, self.bob, 25)
+        self.client.force_login(self.alice)
+        self.assertNotContains(self.client.get(reverse('transactions')), 'class="pagination')
+
+    def test_a_bad_page_number_still_shows_a_page(self):
+        self.pay(self.alice, self.bob, 30)
+        self.client.force_login(self.alice)
+        for bad in ('abc', '999', '-1'):
+            with self.subTest(bad):
+                response = self.client.get(reverse('transactions'), {'sent': bad})
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.context['sent'])
+
+    def test_notifications_count_unread_ones_on_other_pages(self):
+        Notification.objects.bulk_create(
+            Notification(user=self.alice, message=f'Note {n}') for n in range(30)
+        )
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse('notifications'))
+
+        self.assertEqual(len(response.context['notifications']), 25)
+        self.assertContains(response, 'var unread = 30;')
+
+    def test_admin_lists_are_paged_and_show_the_full_total(self):
+        self.pay(self.alice, self.bob, 30)
+        users = User.objects.bulk_create(
+            User(username=f'u{n}', email=f'u{n}@example.com') for n in range(30)
+        )
+        UserProfile.objects.bulk_create(UserProfile(user=u) for u in users)
+        self.client.force_login(self.boss)
+
+        for url, key, total in (
+            ('admin_transactions', 'transactions', '30 transaction(s) total'),
+            ('admin_users', 'users', '33 user(s) registered'),
+            ('admin_dashboard', 'users', '>32</h4>'),
+        ):
+            with self.subTest(url):
+                response = self.client.get(reverse(url))
+                self.assertEqual(len(response.context[key]), 25)
+                self.assertContains(response, total)
+                self.assertContains(response, f'?{key}=2#{key}')
 
 
 class NotificationReadStateTests(LocalRatesMixin, TestCase):
